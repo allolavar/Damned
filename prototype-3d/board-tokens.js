@@ -2,7 +2,11 @@
 (() => {
   const portraits = new Map([
     ["slenth", "slenth-medallion.webp"],
-    ["piz", "piz-medallion.webp"]
+    ["piz", "piz-medallion.webp"],
+    ["shalan", "shalan-medallion.webp"],
+    ["leonen", "leonen-medallion.webp"],
+    ["jokash", "jokash-medallion.webp"],
+    ["ritchard", "ritchard-medallion.webp"]
   ]);
   const components = new URL("assets/", document.currentScript.src);
   const images = new Map();
@@ -18,7 +22,15 @@
   const markerMaterial = new THREE.MeshBasicMaterial({color:0xffe199,side:THREE.DoubleSide});
   const sides = new Map();
 
-  const portraitUrl = id => portraits.has(id) ? new URL(portraits.get(id),components).href : null;
+  const equippedHeroes = new Set(["slenth","piz"]);
+  const artworkLevel = (id,lvl) => equippedHeroes.has(id) ? Math.min(3,Math.max(1,lvl||1)) : 1;
+  const portraitUrl = (id,lvl) => {
+    if(!portraits.has(id))return null;
+    const level=artworkLevel(id,lvl);
+    return new URL(level===1?portraits.get(id):id+"-portrait-"+level+".webp",components).href;
+  };
+  const fullArt = (id,lvl) => equippedHeroes.has(id) ?
+    new URL(id+"-full-"+artworkLevel(id,lvl)+".webp",components).href : null;
   const rgb = color => "#" + color.toString(16).padStart(6,"0");
 
   function circle(ctx,x,y,r) {
@@ -76,7 +88,7 @@
   }
 
   function face(piece,glyph,color){
-    const key=[piece.heroId||"",glyph,color].join("/");
+    const key=[piece.heroId||"",artworkLevel(piece.heroId,piece.lvl),glyph,color].join("/");
     if(faces.has(key))return faces.get(key);
     const canvas=document.createElement("canvas");
     canvas.width=canvas.height=256;
@@ -84,7 +96,7 @@
     const map=new THREE.CanvasTexture(canvas);
     map.anisotropy=4;
     const material=new THREE.MeshBasicMaterial({map,alphaTest:.22});
-    const url=portraitUrl(piece.heroId);
+    const url=portraitUrl(piece.heroId,piece.lvl);
     paint(ctx,glyph,color,piece.heroId);
     if(url){
       let loading=images.get(url);
@@ -126,18 +138,18 @@
     return {body,top,direction};
   }
 
-  function setRole(token,piece,glyph,color){
+  function update(token,piece,glyph,color){
     token.top.material=face(piece,glyph,color);
     token.direction.visible=piece.t!=="P";
   }
 
   function markup(piece,glyph,{color,hp,mini=false}={}){
-    const url=portraitUrl(piece.heroId);
+    const url=portraitUrl(piece.heroId,piece.lvl);
     const edge=color==null?"":` style="--coin-edge:${rgb(color)}"`;
-    const art=url?`<img src="${url}" alt="" draggable="false"><i class="coin-role">${glyph}</i>`:`<i class="coin-glyph">${glyph}</i>`;
+    const art=url?`<img src="${url}" alt="" draggable="false">${glyph?`<i class="coin-role">${glyph}</i>`:""}`:`<i class="coin-glyph">${glyph}</i>`;
     const bar=hp==null?"":`<b class="coin-health"><i style="width:${Math.max(0,Math.min(1,hp))*100}%"></i></b>`;
     return `<span class="board-coin ${piece.side}${mini?" mini-coin":""}" aria-hidden="true"${edge}>${art}${bar}</span>`;
   }
 
-  window.DBCBoardTokens={create,setRole,markup};
+  window.DBCBoardTokens={create,update,markup,fullArt};
 })();

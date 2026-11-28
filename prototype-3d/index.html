@@ -307,11 +307,12 @@ if (!window.THREE) location.replace("../prototype/?renderer=2d");
 <script src="slenth-trial.js"></script>
 <script src="heroes-board.js"></script>
 <script src="board-tokens.js"></script>
+<script src="board-scenery.js"></script>
 <script>
 (function(){
 if(!window.THREE)return;
 const $=s=>document.querySelector(s);
-const H=window.DBCHeroes, HB=window.DBCHeroBoard, BT=window.DBCBoardTokens;
+const H=window.DBCHeroes, HB=window.DBCHeroBoard, BT=window.DBCBoardTokens, SC=window.DBCBoardScenery;
 const tokensOnly=new URLSearchParams(location.search).get("pieces")!=="figures";
 const ORTH=[[1,0],[-1,0],[0,1],[0,-1]],DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],KN=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const VAL={P:1,N:3,B:3,R:5,Q:9,K:20};
@@ -810,11 +811,29 @@ cv.addEventListener("webglcontextlost",e=>{
 const tileMeshes=[];
 function jit(col,R,a){return new THREE.Color(col).offsetHSL(0,0,(R()-.5)*a).getHex()}
 function buildWorld(){
+  SC.dispose(world.userData.scenery);world.userData.scenery=null;
+  world.userData.pts?.geometry.dispose();world.userData.pts?.material.dispose();
   world.clear();tileMeshes.length=0;
   const th=TH[THEME],R=rng(11+THEME.length);
   scene.background=new THREE.Color(th.sky);scene.fog=new THREE.Fog(th.fog,th.fn,th.ff);
   hemi.color.set(th.hs);hemi.groundColor.set(th.hg);hemi.intensity=th.hi;
   sun.color.set(th.sun);sun.intensity=th.si;
+  if(tokensOnly){
+    scene.background.set(SC.palettes[THEME].air);
+    scene.fog.color.copy(scene.background);
+    hemi.intensity*=.88;
+    world.userData.scenery=SC.build(world,THEME,tileMeshes);
+  }else buildLegacyWorld(th,R);
+  // particules
+  const N=th.part==="snow"?220:130,pos=new Float32Array(N*3),seed=[];
+  for(let i=0;i<N;i++){seed.push({x:R()*28-14,y:R()*9,z:R()*28-14,ph:R()*6.28,sp:.4+R()*.8});pos.set([seed[i].x,seed[i].y,seed[i].z],i*3)}
+  const pg=new THREE.BufferGeometry();pg.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  const col=th.part==="fireflies"?0xe6ff7a:th.part==="embers"?0xff9a3a:0xffffff;
+  const pt=new THREE.Points(pg,new THREE.PointsMaterial({color:col,size:th.part==="snow"?.12:.16,transparent:true,opacity:.9,depthWrite:false,blending:th.part==="snow"?THREE.NormalBlending:THREE.AdditiveBlending}));
+  pt.frustumCulled=false;pt.userData={seed,type:th.part};world.add(pt);world.userData.pts=pt;
+  rebuildObstacles();
+}
+function buildLegacyWorld(th,R){
   // sol
   const gg=new THREE.PlaneGeometry(130,130,40,40);gg.rotateX(-Math.PI/2);
   const ps=gg.attributes.position,flat=th.lava?12:9;
@@ -828,8 +847,8 @@ function buildWorld(){
   if(th.lava){const s=add(world,box(9.6,.14,9.6),0xff5a1a,0,-.25,0,glow(0xff5a1a,1.2));s.castShadow=false}
   // cases
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
-    const light=(r+c)%2===0, forestTokens=tokensOnly&&THEME==="foret";
-    const colors=forestTokens?[0x9c9b78,0x495846]:[th.tileA,th.tileB];
+    const light=(r+c)%2===0;
+    const colors=[th.tileA,th.tileB];
     let col=jit(colors[light?0:1],R,.055),o=null;
     if(th.lava&&!light){col=0x7a2a10;o=glow(0xff5a1a,.75)}
     const t=add(world,box(.98,.2,.98),col,c-3.5,.1,r-3.5,o);t.castShadow=false;t.userData.cell={r,c};tileMeshes.push(t);
@@ -868,14 +887,6 @@ function buildWorld(){
     ring(26,5.8,12,(x,z,q)=>{if(Math.abs(x)<4.8&&Math.abs(z)<4.8)return;const m=add(world,ico(.25+q*.4),0xffffff,x,-.7,z);m.scale.y=.45});
   }
   world.traverse(m=>{if(m.isMesh&&!m.userData.cs)m.castShadow=false});
-  // particules
-  const N=th.part==="snow"?220:130,pos=new Float32Array(N*3),seed=[];
-  for(let i=0;i<N;i++){seed.push({x:R()*28-14,y:R()*9,z:R()*28-14,ph:R()*6.28,sp:.4+R()*.8});pos.set([seed[i].x,seed[i].y,seed[i].z],i*3)}
-  const pg=new THREE.BufferGeometry();pg.setAttribute("position",new THREE.BufferAttribute(pos,3));
-  const col=th.part==="fireflies"?0xe6ff7a:th.part==="embers"?0xff9a3a:0xffffff;
-  const pt=new THREE.Points(pg,new THREE.PointsMaterial({color:col,size:th.part==="snow"?.12:.16,transparent:true,opacity:.9,depthWrite:false,blending:th.part==="snow"?THREE.NormalBlending:THREE.AdditiveBlending}));
-  pt.frustumCulled=false;pt.userData={seed,type:th.part};world.add(pt);world.userData.pts=pt;
-  rebuildObstacles();
 }
 function animParticles(t){
   const pt=world.userData.pts;if(!pt||reduce)return;
@@ -967,7 +978,7 @@ function makePiece(p){
   const px=new THREE.Mesh(cyl(.46,.46,pickHeight,12),PICK);px.position.y=pickHeight/2;root.add(px);
   root.userData.pid=p.id;
   const x=p.c-3.5,z=p.r-3.5;root.position.set(x,0,z);
-  const o={id:p.id,t:p.t,side:p.side,root,body,hero,token,spr,rd,sh,fl,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
+  const o={id:p.id,t:p.t,side:p.side,root,body,hero,token,spr,rd,sh,fl,lvl:p.lvl,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
   if(o.token)o.token.direction.rotation.y=o.ry;else body.rotation.y=o.ry;
   dyn.add(root);
   if(hero)HB.update(hero,{dt:0,t:0,face:p.face,camera:cam,motion:{x:0,y:0,z:0},reduce});
@@ -996,11 +1007,15 @@ function syncScene(){
   for(const p of S.pieces){
     ids.add(p.id);let o=pm.get(p.id);
     if(o&&o.t!==p.t){
-      if(o.token){o.t=p.t;BT.setRole(o.token,p,G(p.t),TC[p.side].main)}
+      if(o.token){o.t=p.t;o.lvl=p.lvl;BT.update(o.token,p,G(p.t),TC[p.side].main)}
       else if(o.hero){o.t=p.t;o.body.clear();base(o.body,p.t,TC[p.side])}
       else{removePiece(o);pm.delete(p.id);o=null}
     }
     if(!o){o=makePiece(p);pm.set(p.id,o)}
+    if(o.token&&o.lvl!==p.lvl){
+      o.lvl=p.lvl;
+      BT.update(o.token,p,G(p.t),TC[p.side].main);
+    }
     const tx=p.c-3.5,tz=p.r-3.5;
     if(!o.face||!o.hero)o.face=p.face;
     if(Math.abs(tx-o.tx)>.01||Math.abs(tz-o.tz)>.01){
@@ -1255,7 +1270,7 @@ function makeSnaps(){
 }
 
 const figOld=(t,sd)=>tokensOnly?BT.markup({t,side:sd},G(t),{mini:true,color:TC[sd].main}):SNAP[sd+t]?`<img class="fig3" alt="" src="${SNAP[sd+t]}">`:`<span class="gl">${T[t].g}</span>`;
-const fig=(t,sd,f,hero)=>tokensOnly?BT.markup({t,side:sd,heroId:hero},G(t),{mini:true,color:TC[sd].main}):H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
+const fig=(t,sd,f,hero,lvl)=>tokensOnly?BT.markup({t,side:sd,heroId:hero,lvl},G(t),{mini:true,color:TC[sd].main}):H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
 const ARW=f=>f.dr<0?"↑":f.dr>0?"↓":f.dc<0?"←":"→";
 
 const pips=n=>Array.from({length:13},(_,i)=>`<i class="${i<n?"f":""}"></i>`).join("");
@@ -1306,9 +1321,10 @@ function popHTML(p){
     ?`<button class="btn sb" data-act="cancel"><span>Annuler</span></button>`
     :`<button class="btn sb" data-act="skill" ${ss.ok?"":"disabled"}><span>${k.n}</span><span class="cost">${k.cost} mana</span></button>`+(ss.ok?"":`<div class="why">${ss.why}</div>`);
   else sk=`<div class="why">${k.n} · ${k.cost} mana · recharge ${k.cd} tours</div>`;
-  const det=S.info?`<div class="det"><p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
+  const illustration=BT.fullArt(p.heroId,p.lvl);
+  const det=S.info?`<div class="det">${illustration?`<img class="battle-hero-art" src="${illustration}" alt="${displayName(p)} niveau ${p.lvl}">`:""}<p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
   const pick=(p.t==="N"&&!S.started&&(p.side==="w"||S.mode==="pvp"))?`<div class="srow"><span>Rôle</span><div class="seg" role="group"><button class="btn" data-kid="${p.id}" data-m="sentinel" aria-pressed="${p.mode==="sentinel"}">Sentinelle</button><button class="btn" data-kid="${p.id}" data-m="lance" aria-pressed="${p.mode==="lance"}">Lancier</button></div></div>`:"";
-  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
+  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId,p.lvl)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bar ${hpc(p)}"><u style="width:${Math.max(0,p.hp/p.max*100)}%"></u></div>
   <div class="ps"><span>PV <b>${p.hp}/${p.max}</b></span><span>ATK <b>${atkNow}</b></span><span>Attaques <b>${p.atks}/2</b></span>${p.t==="P"?"":`<span>Regard <b>${ARW(p.face)}</b></span>`}</div>
   ${chips?`<div class="chips">${chips}</div>`:""}
@@ -1566,17 +1582,33 @@ function viewProfile(){
   <div class="card"><h3 class="sec">Armée équipée</h3><div class="brow">${SV.skins.map(k=>`<button class="btn" data-eq="${k}" aria-pressed="${SV.skin===k}"><span class="sw2 sm" style="background:${SKINS[k].css}"></span>${SKINS[k].n}</button>`).join("")}</div></div>
   <div class="card"><h3 class="sec">Sauvegarde</h3><p class="note">${M.reset?"Toute la progression sera effacée. Confirmer ?":"Repartir de zéro : or, cristaux, campagne et déblocages."}</p><div class="brow"><button class="btn" data-act="reset">${M.reset?"Oui, tout effacer":"Réinitialiser la progression"}</button>${M.reset?'<button class="btn pri" data-act="noreset">Annuler</button>':""}</div></div>`;
 }
+const shownHeroLevels=new Map();
+function heroLevelArt(id,hero,level){
+  return `<div class="hero-level-art">
+    <img class="hero-full-art" src="${BT.fullArt(id,level)}" alt="${hero.name}, tenue de niveau ${level}">
+    ${BT.markup({heroId:id,side:"w",lvl:level},G("P"),{color:TC.w.main})}
+  </div>`;
+}
 function viewHeroes(){
-  return back("Personnages")+Object.entries(H.roster).map(([id,hero])=>`
+  return back("Personnages")+Object.entries(H.roster).map(([id,hero])=>{
+    const level=shownHeroLevels.get(id)||1;
+    return `
     <article class="card hero-card" data-hero-card="${id}">
-      ${tokensOnly?`<div class="coin-preview">${BT.markup({t:"P",side:"w",heroId:id},G("P"),{color:TC.w.main})}</div>`:`<img class="roster-art" src="${H.src(id)}" alt="${hero.name}">`}
-      <div class="card-title"><h3>${hero.name}</h3><span>Pion · Niv. 1</span></div>
-      <p>${T.P.hp} PV · ${T.P.atk} ATK · ${SK.P.n}</p>
+      ${tokensOnly?heroLevelArt(id,hero,level):`<img class="roster-art" src="${H.src(id)}" alt="${hero.name}">`}
+      <div class="card-title"><h3>${hero.name}</h3><span class="hero-level-caption">Pion · Niv. ${tokensOnly?level:1}</span></div>
+      <p>${T.P.hp+2*(level-1)} PV · ${T.P.atk+level-1} ATK · ${SK.P.n}</p>
       <p>${hero.floats?"Lévitation · ":""}${T.P.mv}</p>
       <p>Promotion en Dame sur la dernière rangée. 1 XP par élimination, jusqu’au niveau ${H.MAX_LEVEL}.</p>
-      ${tokensOnly?"":`<div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>`}
-    </article>`).join("")+
-    `<section class="card"><h3>À intégrer</h3><p>${H.planned.join(" · ")}</p></section>`;
+      ${tokensOnly?`<div class="pose-controls" role="group" aria-label="Paliers de ${hero.name}">
+        ${Array.from({length:H.MAX_LEVEL},(_,i)=>i+1).map(lvl=>`<button class="btn" type="button" data-hero-level="${lvl}" aria-pressed="${lvl===level}">Niveau ${lvl}</button>`).join("")}
+      </div>`:`<div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>`}
+    </article>`;}).join("")+
+    `<section class="card"><h3>Jetons à intégrer</h3>
+      <div class="future-coins">${H.planned.map(name=>{
+        const heroId=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+        return `<figure>${BT.markup({heroId,side:"w"},"",{color:0x977547})}<figcaption>${name}</figcaption></figure>`;
+      }).join("")}</div>
+    </section>`;
 }
 function renderHome(){
   const v=M.view;
@@ -1584,6 +1616,15 @@ function renderHome(){
 }
 $("#home").addEventListener("click",e=>{
   const q=s=>e.target.closest(s);let b;
+  if(b=q("[data-hero-level]")){
+    const id=b.closest("[data-hero-card]").dataset.heroCard,level=Number(b.dataset.heroLevel);
+    shownHeroLevels.set(id,level);
+    const top=$("#home").scrollTop;
+    renderHome();
+    $("#home").scrollTop=top;
+    $("#home").querySelector(`[data-hero-card="${id}"] [data-hero-level="${level}"]`).focus({preventScroll:true});
+    return;
+  }
   if(b=q("[data-pose]")){
     const card=b.closest("[data-hero-card]");
     card.querySelector(".roster-art").src=H.src(card.dataset.heroCard,b.dataset.pose);
