@@ -9,7 +9,7 @@
     ["ritchard", "ritchard-medallion.webp"]
   ]);
   const components = new URL("assets/", document.currentScript.src);
-  const images = new Map();
+  const E=window.DBCEquipment;
   const faces = new Map();
   const discGeometry = new THREE.CylinderGeometry(.425,.451,.064,32);
   const faceGeometry = new THREE.PlaneGeometry(.91,.91).rotateX(-Math.PI/2);
@@ -22,15 +22,15 @@
   const markerMaterial = new THREE.MeshBasicMaterial({color:0xffe199,side:THREE.DoubleSide});
   const sides = new Map();
 
-  const equippedHeroes = new Set(["slenth","piz"]);
+  const equippedHeroes = new Set(portraits.keys());
   const artworkLevel = (id,lvl) => equippedHeroes.has(id) ? Math.min(3,Math.max(1,lvl||1)) : 1;
   const portraitUrl = (id,lvl) => {
     if(!portraits.has(id))return null;
     const level=artworkLevel(id,lvl);
     return new URL(level===1?portraits.get(id):id+"-portrait-"+level+".webp",components).href;
   };
-  const fullArt = (id,lvl) => equippedHeroes.has(id) ?
-    new URL(id+"-full-"+artworkLevel(id,lvl)+".webp",components).href : null;
+  const fullArt = (id,lvl,gear) => equippedHeroes.has(id) ?
+    new URL(id+"-full-"+artworkLevel(id,gear?1:lvl)+".webp",components).href : null;
   const rgb = color => "#" + color.toString(16).padStart(6,"0");
 
   function circle(ctx,x,y,r) {
@@ -56,7 +56,7 @@
     ctx.fillText(text,x,y);
   }
 
-  function paint(ctx,glyph,color,heroId,portrait) {
+  function paint(ctx,glyph,color,heroId,portrait,parts=[]) {
     const center=128;
     const ring=ctx.createLinearGradient(30,12,230,248);
     for(const [at,shade] of [[0,"#fce7b0"],[.24,"#ad8553"],[.42,"#e8c997"],[.69,"#422c21"],[1,"#dab775"]]) ring.addColorStop(at,shade);
@@ -73,7 +73,7 @@
     inset.addColorStop(0,rgb(color));
     inset.addColorStop(1,"#151d24");
     fillCircle(ctx,center,center,94,inset);
-    if(portrait)ctx.drawImage(portrait,34,34,188,188);
+    if(portrait){ctx.drawImage(portrait,34,34,188,188);E.paint(ctx,parts,34,188)}
     else lettering(ctx,glyph,center,center+7,130);
     ctx.restore();
     circle(ctx,center,center,96);
@@ -88,35 +88,32 @@
   }
 
   function face(piece,glyph,color){
+    const custom=Boolean(piece.gear);
     const key=[piece.heroId||"",artworkLevel(piece.heroId,piece.lvl),glyph,color].join("/");
-    if(faces.has(key))return faces.get(key);
+    if(!custom&&faces.has(key))return faces.get(key);
     const canvas=document.createElement("canvas");
     canvas.width=canvas.height=256;
     const ctx=canvas.getContext("2d");
     const map=new THREE.CanvasTexture(canvas);
     map.anisotropy=4;
     const material=new THREE.MeshBasicMaterial({map,alphaTest:.22});
-    const url=portraitUrl(piece.heroId,piece.lvl);
+    material.userData.custom=custom;
+    const url=portraitUrl(piece.heroId,custom?1:piece.lvl);
     paint(ctx,glyph,color,piece.heroId);
-    if(url){
-      let loading=images.get(url);
-      if(!loading){
-        loading=new Promise(resolve=>{
-          const img=new Image();
-          img.onload=()=>resolve(img);
-          img.onerror=()=>resolve(null);
-          img.src=url;
-        });
-        images.set(url,loading);
-      }
-      loading.then(img=>{
-        if(!img)return;
-        paint(ctx,glyph,color,piece.heroId,img);
-        map.needsUpdate=true;
-      });
-    }
-    faces.set(key,material);
+    if(url)Promise.all([E.image(url),E.load(piece.heroId,piece.gear)]).then(([image,parts])=>{
+      if(!image||material.userData.released)return;
+      paint(ctx,glyph,color,piece.heroId,image,parts);
+      map.needsUpdate=true;
+    });
+    if(!custom)faces.set(key,material);
     return material;
+  }
+
+  function release(material){
+    if(!material.userData.custom)return;
+    material.userData.released=true;
+    material.map.dispose();
+    material.dispose();
   }
 
   function create(piece,glyph,color){
@@ -139,17 +136,18 @@
   }
 
   function update(token,piece,glyph,color){
+    release(token.top.material);
     token.top.material=face(piece,glyph,color);
     token.direction.visible=piece.t!=="P";
   }
 
   function markup(piece,glyph,{color,hp,mini=false}={}){
-    const url=portraitUrl(piece.heroId,piece.lvl);
+    const url=portraitUrl(piece.heroId,piece.gear?1:piece.lvl);
     const edge=color==null?"":` style="--coin-edge:${rgb(color)}"`;
-    const art=url?`<img src="${url}" alt="" draggable="false">${glyph?`<i class="coin-role">${glyph}</i>`:""}`:`<i class="coin-glyph">${glyph}</i>`;
+    const art=url?`<span class="coin-portrait"><img class="equipment-base" src="${url}" alt="" draggable="false">${E.markup(piece.heroId,piece.gear,"portrait")}</span>${glyph?`<i class="coin-role">${glyph}</i>`:""}`:`<i class="coin-glyph">${glyph}</i>`;
     const bar=hp==null?"":`<b class="coin-health"><i style="width:${Math.max(0,Math.min(1,hp))*100}%"></i></b>`;
     return `<span class="board-coin ${piece.side}${mini?" mini-coin":""}" aria-hidden="true"${edge}>${art}${bar}</span>`;
   }
 
-  window.DBCBoardTokens={create,update,markup,fullArt};
+  window.DBCBoardTokens={create,update,markup,fullArt,dispose:token=>release(token.top.material)};
 })();

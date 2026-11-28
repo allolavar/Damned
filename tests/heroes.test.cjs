@@ -74,11 +74,30 @@ test("victory plays once per surviving hero of the winning side", () => {
 });
 
 test("both playable heroes have a WebP for every declared pose", () => {
-  for (const id of Object.keys(H.roster)) {
+  for (const id of Object.keys(H.roster).filter(id=>!H.roster[id].tokenOnly)) {
     for (const pose of H.poses) {
       const asset = path.join(__dirname,`../prototype/assets/heroes/${id}-${pose}.webp`);
       const bytes = fs.readFileSync(asset);
       assert.equal(bytes.toString("ascii",8,12),"WEBP",asset);
+    }
+  }
+});
+
+
+test("the token board assigns all six heroes to distinct first-line squares", () => {
+  const pawns=Array.from({length:8},(_,c)=>pawn(c+1,c));
+  H.place(pawns,{tokens:true});
+  const placed=pawns.filter(piece=>piece.heroId);
+  assert.equal(placed.length,6);
+  for(const piece of placed){
+    assert.equal(piece.c,H.roster[piece.heroId].startFile);
+    assert.equal(piece.t,"P");
+    for(const level of [1,2,3]){
+      const filename=path.join(__dirname,`../prototype-3d/assets/${piece.heroId}-full-${level}.webp`);
+      assert.equal(fs.readFileSync(filename).toString("ascii",8,12),"WEBP");
+      const suffix=level===1?"medallion":`portrait-${level}`;
+      const portrait=path.join(__dirname,`../prototype-3d/assets/${piece.heroId}-${suffix}.webp`);
+      assert.equal(fs.readFileSync(portrait).toString("ascii",8,12),"WEBP");
     }
   }
 });

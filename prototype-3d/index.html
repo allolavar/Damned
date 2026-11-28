@@ -306,13 +306,14 @@ if (!window.THREE) location.replace("../prototype/?renderer=2d");
 <script src="vendor/SkeletonUtils.r128.js"></script>
 <script src="slenth-trial.js"></script>
 <script src="heroes-board.js"></script>
+<script src="hero-equipment.js"></script>
 <script src="board-tokens.js"></script>
 <script src="board-scenery.js"></script>
 <script>
 (function(){
 if(!window.THREE)return;
 const $=s=>document.querySelector(s);
-const H=window.DBCHeroes, HB=window.DBCHeroBoard, BT=window.DBCBoardTokens, SC=window.DBCBoardScenery;
+const H=window.DBCHeroes, HB=window.DBCHeroBoard, BT=window.DBCBoardTokens, SC=window.DBCBoardScenery, EQ=window.DBCEquipment;
 const tokensOnly=new URLSearchParams(location.search).get("pieces")!=="figures";
 const ORTH=[[1,0],[-1,0],[0,1],[0,-1]],DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],KN=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const VAL={P:1,N:3,B:3,R:5,Q:9,K:20};
@@ -432,7 +433,8 @@ function init(mode){
   const back="RNBQKBNR",ps=[];
   for(let c=0;c<8;c++){ps.push(mk(back[c],"b",0,c),mk("P","b",1,c),mk("P","w",6,c),mk(back[c],"w",7,c))}
   for(const p of ps)if(p.t==="N")p.mode=p.side==="w"?(p.c===1?"sentinel":"lance"):(Math.random()<.5?"sentinel":"lance");
-  H.place(ps);
+  H.place(ps,{tokens:tokensOnly});
+  for(const p of ps)if(p.heroId)p.gear=SV.gear[p.heroId];
   const E=CFG.enemy||{};
   if(E.remove)for(let i=ps.length-1;i>=0;i--)if(ps[i].side==="b"&&E.remove.includes(ps[i].t))ps.splice(i,1);
   for(const p of ps)if(p.side==="b"){const n=p.t==="P"?(E.pl||1):(E.bl||1);if(n>1){p.lvl=n;p.max+=2*(n-1);p.atk+=n-1}if(p.t==="K"&&E.kingHp)p.max+=E.kingHp;p.hp=p.max}
@@ -978,7 +980,7 @@ function makePiece(p){
   const px=new THREE.Mesh(cyl(.46,.46,pickHeight,12),PICK);px.position.y=pickHeight/2;root.add(px);
   root.userData.pid=p.id;
   const x=p.c-3.5,z=p.r-3.5;root.position.set(x,0,z);
-  const o={id:p.id,t:p.t,side:p.side,root,body,hero,token,spr,rd,sh,fl,lvl:p.lvl,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
+  const o={id:p.id,t:p.t,side:p.side,root,body,hero,token,spr,rd,sh,fl,lvl:p.lvl,gear:p.gear,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
   if(o.token)o.token.direction.rotation.y=o.ry;else body.rotation.y=o.ry;
   dyn.add(root);
   if(hero)HB.update(hero,{dt:0,t:0,face:p.face,camera:cam,motion:{x:0,y:0,z:0},reduce});
@@ -998,6 +1000,7 @@ function removePiece(o){
   dyn.remove(o.root);
   if(o.spr){o.spr.userData.tex.dispose();o.spr.material.dispose()}
   if(o.hero)HB.dispose(o.hero);
+  if(o.token)BT.dispose(o.token);
 }
 function clearAll(){for(const o of pm.values())removePiece(o);pm.clear();rebuildObstacles();for(const d of dying)removePiece(d);dying.length=0}
 function syncScene(){
@@ -1007,13 +1010,13 @@ function syncScene(){
   for(const p of S.pieces){
     ids.add(p.id);let o=pm.get(p.id);
     if(o&&o.t!==p.t){
-      if(o.token){o.t=p.t;o.lvl=p.lvl;BT.update(o.token,p,G(p.t),TC[p.side].main)}
+      if(o.token){o.t=p.t;o.lvl=p.lvl;o.gear=p.gear;BT.update(o.token,p,G(p.t),TC[p.side].main)}
       else if(o.hero){o.t=p.t;o.body.clear();base(o.body,p.t,TC[p.side])}
       else{removePiece(o);pm.delete(p.id);o=null}
     }
     if(!o){o=makePiece(p);pm.set(p.id,o)}
-    if(o.token&&o.lvl!==p.lvl){
-      o.lvl=p.lvl;
+    if(o.token&&(o.lvl!==p.lvl||o.gear!==p.gear)){
+      o.lvl=p.lvl;o.gear=p.gear;
       BT.update(o.token,p,G(p.t),TC[p.side].main);
     }
     const tx=p.c-3.5,tz=p.r-3.5;
@@ -1270,7 +1273,7 @@ function makeSnaps(){
 }
 
 const figOld=(t,sd)=>tokensOnly?BT.markup({t,side:sd},G(t),{mini:true,color:TC[sd].main}):SNAP[sd+t]?`<img class="fig3" alt="" src="${SNAP[sd+t]}">`:`<span class="gl">${T[t].g}</span>`;
-const fig=(t,sd,f,hero,lvl)=>tokensOnly?BT.markup({t,side:sd,heroId:hero,lvl},G(t),{mini:true,color:TC[sd].main}):H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
+const fig=(t,sd,f,hero,lvl,gear)=>tokensOnly?BT.markup({t,side:sd,heroId:hero,lvl,gear},G(t),{mini:true,color:TC[sd].main}):H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
 const ARW=f=>f.dr<0?"↑":f.dr>0?"↓":f.dc<0?"←":"→";
 
 const pips=n=>Array.from({length:13},(_,i)=>`<i class="${i<n?"f":""}"></i>`).join("");
@@ -1321,14 +1324,14 @@ function popHTML(p){
     ?`<button class="btn sb" data-act="cancel"><span>Annuler</span></button>`
     :`<button class="btn sb" data-act="skill" ${ss.ok?"":"disabled"}><span>${k.n}</span><span class="cost">${k.cost} mana</span></button>`+(ss.ok?"":`<div class="why">${ss.why}</div>`);
   else sk=`<div class="why">${k.n} · ${k.cost} mana · recharge ${k.cd} tours</div>`;
-  const illustration=BT.fullArt(p.heroId,p.lvl);
-  const det=S.info?`<div class="det">${illustration?`<img class="battle-hero-art" src="${illustration}" alt="${displayName(p)} niveau ${p.lvl}">`:""}<p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
+  const illustration=heroFigure(p.heroId,p.lvl,p.gear,"battle-hero-art");
+  const det=S.info?`<div class="det">${illustration}<p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
   const pick=(p.t==="N"&&!S.started&&(p.side==="w"||S.mode==="pvp"))?`<div class="srow"><span>Rôle</span><div class="seg" role="group"><button class="btn" data-kid="${p.id}" data-m="sentinel" aria-pressed="${p.mode==="sentinel"}">Sentinelle</button><button class="btn" data-kid="${p.id}" data-m="lance" aria-pressed="${p.mode==="lance"}">Lancier</button></div></div>`:"";
-  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId,p.lvl)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
+  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId,p.lvl,p.gear)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bar ${hpc(p)}"><u style="width:${Math.max(0,p.hp/p.max*100)}%"></u></div>
   <div class="ps"><span>PV <b>${p.hp}/${p.max}</b></span><span>ATK <b>${atkNow}</b></span><span>Attaques <b>${p.atks}/2</b></span>${p.t==="P"?"":`<span>Regard <b>${ARW(p.face)}</b></span>`}</div>
   ${chips?`<div class="chips">${chips}</div>`:""}
-  ${pick}<div class="sk2">${sk}<button class="lnk" data-act="info">${S.info?"Masquer":"Détails"}</button></div>${det}</div>`;
+  ${pick}<div class="sk2">${sk}<button class="lnk" data-act="info">${S.info?"Masquer":"Détails"}</button>${tokensOnly&&EQ.supports(p.heroId)?'<button class="lnk" data-act="wardrobe">Équipement</button>':""}</div>${det}</div>`;
 }
 function bestHTML(){
   return Object.keys(T).map(t=>{
@@ -1344,6 +1347,12 @@ function bestHTML(){
 function sheetHTML(){
   const close=`<button class="btn" data-act="shut">Fermer</button>`;
   if(S.sheet==="pieces")return`<div class="sh"><h2>Pièces</h2>${close}</div><div class="grid">${bestHTML()}</div>`;
+  if(S.sheet==="wardrobe"){
+    const p=byId(S.sel);
+    if(!p)return `<div class="sh"><h2>Équipement</h2>${close}</div>`;
+    return `<div class="sh"><h2>${H.get(p).name} · Niveau ${p.lvl}</h2>${close}</div>
+      <article class="card">${heroLevelArt(p.heroId,p.lvl,p.gear,p.t)}${gearControls(p.heroId,p.gear)}</article>`;
+  }
   if(S.sheet==="rules")return`<div class="sh"><h2>Règles</h2>${close}</div>`+$("#tplRules").innerHTML;
   return`<div class="sh"><h2>Menu</h2>${close}</div>
   <div class="card">
@@ -1391,10 +1400,10 @@ const QUESTS=[
   {id:"st",n:"Étoilé",d:"Obtenir 12 étoiles en campagne.",k:"*stars",g:12,r:{gems:20}},
   {id:"cp",n:"Conquérant",d:"Terminer les 8 missions de la campagne.",k:"*camp",g:8,r:{gems:30,pack:1}}
 ];
-const DEF=()=>({v:1,name:"Éveillé",gold:150,gems:5,xp:0,lvl:1,stars:[],themes:["foret"],skins:["azur"],skin:"azur",theme:"foret",items:{mana:1,soin:1,garde:0},packs:1,st:{wins:0,games:0,kills:0,obst:0,skills:0,backs:0,promo:0,packs:0},claimed:[]});
+const DEF=()=>({v:1,name:"Éveillé",gold:150,gems:5,xp:0,lvl:1,stars:[],gear:{},themes:["foret"],skins:["azur"],skin:"azur",theme:"foret",items:{mana:1,soin:1,garde:0},packs:1,st:{wins:0,games:0,kills:0,obst:0,skills:0,backs:0,promo:0,packs:0},claimed:[]});
 let SV=DEF();
 const M={view:"home",kind:"free",reveal:null,reset:false};
-function loadSave(){try{const r=localStorage.getItem("dbc_save");if(r){const d=DEF(),o=JSON.parse(r);SV=Object.assign(d,o);SV.st=Object.assign(DEF().st,o.st||{});SV.items=Object.assign(DEF().items,o.items||{});if(!SKINS[SV.skin])SV.skin="azur"}}catch(e){}}
+function loadSave(){try{const r=localStorage.getItem("dbc_save");if(r){const d=DEF(),o=JSON.parse(r);SV=Object.assign(d,o);SV.st=Object.assign(DEF().st,o.st||{});SV.items=Object.assign(DEF().items,o.items||{});SV.gear=EQ.read(o.gear);if(!SKINS[SV.skin])SV.skin="azur"}}catch(e){}}
 function save(){try{localStorage.setItem("dbc_save",JSON.stringify(SV))}catch(e){}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const starOf=i=>SV.stars[i]||0;
@@ -1583,18 +1592,64 @@ function viewProfile(){
   <div class="card"><h3 class="sec">Sauvegarde</h3><p class="note">${M.reset?"Toute la progression sera effacée. Confirmer ?":"Repartir de zéro : or, cristaux, campagne et déblocages."}</p><div class="brow"><button class="btn" data-act="reset">${M.reset?"Oui, tout effacer":"Réinitialiser la progression"}</button>${M.reset?'<button class="btn pri" data-act="noreset">Annuler</button>':""}</div></div>`;
 }
 const shownHeroLevels=new Map();
-function heroLevelArt(id,hero,level){
+const figureRatio={slenth:356/720,piz:476/720,shalan:.66,leonen:.66,jokash:.66,ritchard:.50};
+function heroFigure(id,level,gear,style){
+  const url=BT.fullArt(id,level,gear);
+  if(!url)return "";
+  return `<div class="${style}"><span class="equipment-figure" style="--figure-ratio:${figureRatio[id]}">
+    <img class="equipment-base" src="${url}" alt="${H.roster[id].name}, niveau ${level}">${EQ.markup(id,gear,"full")}
+  </span></div>`;
+}
+function heroLevelArt(id,level,gear,t="P"){
   return `<div class="hero-level-art">
-    <img class="hero-full-art" src="${BT.fullArt(id,level)}" alt="${hero.name}, tenue de niveau ${level}">
-    ${BT.markup({heroId:id,side:"w",lvl:level},G("P"),{color:TC.w.main})}
+    ${heroFigure(id,level,gear,"hero-full-art")}
+    ${BT.markup({heroId:id,side:"w",lvl:level,gear},G(t),{color:TC.w.main})}
   </div>`;
 }
+function gearControls(id,gear){
+  return `<details class="equipment-panel" data-equipment-hero="${id}" ${gear||!HOMEON?"open":""}>
+    <summary>Équipement</summary>
+    <p>Tenue personnalisée sur la silhouette de base. Les pièces modifient l’apparence.</p>
+    <div class="equipment-grid">${EQ.slots.map(([key,label])=>`<label><input type="checkbox" data-gear-slot="${key}" ${gear?.[key]?"checked":""}> ${label}</label>`).join("")}</div>
+    <button type="button" class="btn" data-gear-reset ${gear?"":"disabled"}>Tenue du niveau</button>
+  </details>`;
+}
+function applyEquipment(root,id,gear,slot){
+  if(Object.keys(gear).length)SV.gear[id]=gear;
+  else delete SV.gear[id];
+  for(const p of S.pieces)if(p.heroId===id)p.gear=SV.gear[id];
+  save();
+  const scroll=root.scrollTop;
+  if(root.id==="home")renderHome();else render();
+  const panel=root.querySelector(`[data-equipment-hero="${id}"]`);
+  if(panel)panel.open=true;
+  root.scrollTop=scroll;
+  panel?.querySelector(`[data-gear-slot="${slot}"]`)?.focus({preventScroll:true});
+}
+function equipmentChange(e){
+  const input=e.target.closest("[data-gear-slot]");
+  if(!input)return;
+  const id=input.closest("[data-equipment-hero]").dataset.equipmentHero,slot=input.dataset.gearSlot;
+  if(!EQ.supports(id)||!EQ.slots.some(([key])=>key===slot))return;
+  const gear={...SV.gear[id]};
+  if(input.checked)gear[slot]=true;else delete gear[slot];
+  applyEquipment(e.currentTarget,id,gear,slot);
+}
+function resetEquipment(e){
+  const button=e.target.closest("[data-gear-reset]");
+  if(!button)return false;
+  const id=button.closest("[data-equipment-hero]").dataset.equipmentHero;
+  applyEquipment(e.currentTarget,id,{},EQ.slots[0][0]);
+  return true;
+}
+$("#home").addEventListener("change",equipmentChange);
+$("#sheet").addEventListener("change",equipmentChange);
 function viewHeroes(){
-  return back("Personnages")+Object.entries(H.roster).map(([id,hero])=>{
+  return back("Personnages")+Object.entries(H.roster).filter(([,hero])=>tokensOnly||!hero.tokenOnly).map(([id,hero])=>{
     const level=shownHeroLevels.get(id)||1;
     return `
     <article class="card hero-card" data-hero-card="${id}">
-      ${tokensOnly?heroLevelArt(id,hero,level):`<img class="roster-art" src="${H.src(id)}" alt="${hero.name}">`}
+      ${tokensOnly?heroLevelArt(id,level,SV.gear[id]):`<img class="roster-art" src="${H.src(id)}" alt="${hero.name}">`}
       <div class="card-title"><h3>${hero.name}</h3><span class="hero-level-caption">Pion · Niv. ${tokensOnly?level:1}</span></div>
       <p>${T.P.hp+2*(level-1)} PV · ${T.P.atk+level-1} ATK · ${SK.P.n}</p>
       <p>${hero.floats?"Lévitation · ":""}${T.P.mv}</p>
@@ -1602,19 +1657,15 @@ function viewHeroes(){
       ${tokensOnly?`<div class="pose-controls" role="group" aria-label="Paliers de ${hero.name}">
         ${Array.from({length:H.MAX_LEVEL},(_,i)=>i+1).map(lvl=>`<button class="btn" type="button" data-hero-level="${lvl}" aria-pressed="${lvl===level}">Niveau ${lvl}</button>`).join("")}
       </div>`:`<div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>`}
-    </article>`;}).join("")+
-    `<section class="card"><h3>Jetons à intégrer</h3>
-      <div class="future-coins">${H.planned.map(name=>{
-        const heroId=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-        return `<figure>${BT.markup({heroId,side:"w"},"",{color:0x977547})}<figcaption>${name}</figcaption></figure>`;
-      }).join("")}</div>
-    </section>`;
+      ${tokensOnly?gearControls(id,SV.gear[id]):""}
+    </article>`;}).join("");
 }
 function renderHome(){
   const v=M.view;
   $("#home").innerHTML=`<div class="hm">${topHTML()}${v==="camp"?viewCamp():v==="free"?viewFree():v==="shop"?viewShop():v==="quests"?viewQuests():v==="profile"?viewProfile():v==="heroes"?viewHeroes():viewHome()}</div>`;
 }
 $("#home").addEventListener("click",e=>{
+  if(resetEquipment(e))return;
   const q=s=>e.target.closest(s);let b;
   if(b=q("[data-hero-level]")){
     const id=b.closest("[data-hero-card]").dataset.heroCard,level=Number(b.dataset.heroLevel);
@@ -1725,6 +1776,7 @@ const ovClick=e=>{
   if(a==="home"){goHome(CFG.kind==="camp"?"camp":"home");return}
   if(a==="close"){S.sel=null;S.skill=null;render();return}
   if(a==="info"){S.info=!S.info;render();return}
+  if(a==="wardrobe"&&tokensOnly&&EQ.supports(p?.heroId)){S.sheet="wardrobe";render();return}
   if(S.winner||S.busy||!p)return;
   if(a==="cancel"){S.skill=null;render();return}
   if(a==="skill"&&skillState(p).ok){
@@ -1736,6 +1788,7 @@ $("#ov").addEventListener("click",ovClick);$("#popbar").addEventListener("click"
 $("#endBtn").addEventListener("click",()=>{if(S.winner||S.busy)return;if(S.phase==="move"){if(!mustMove())toAttackPhase()}else endTurn()});
 document.querySelectorAll("[data-sheet]").forEach(b=>b.addEventListener("click",()=>{S.sheet=b.dataset.sheet;render()}));
 $("#sheet").addEventListener("click",e=>{
+  if(resetEquipment(e))return;
   const m=e.target.closest("[data-mode]");
   if(m){init(m.dataset.mode);return}
   const th=e.target.closest("[data-th]");

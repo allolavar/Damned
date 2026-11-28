@@ -57,11 +57,11 @@ Le premier modèle procédural de Slenth, son générateur et leur workflow sont
 
 Mer, forêt, volcan, montagne, neige, désert, ruines, marais, ciel.
 
-## Slenth et Piz sur le plateau
+## Les six héros sur le plateau
 
-Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis ouvrir `/prototype-3d/`. Les héros se retrouvent en e2 (Slenth) et d2 (Piz). L’écran **Personnages** permet de comparer leurs médaillons et leurs tenues en pied aux niveaux 1, 2 et 3. Le portrait du jeton suit le niveau réel du héros en partie. La fiche ouverte depuis le plateau montre la même tenue. Les autres pièces affichent un symbole d’échecs et les bordures portent la couleur du camp. Le prototype `/prototype/` monte le même registre de héros.
+Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis ouvrir `/prototype-3d/`. Les six héros commencent comme pions : Jokash en b2, Shalan en c2, Piz en d2, Slenth en e2, Léonen en f2 et Ritchard en g2. L’écran **Personnages** permet de comparer leurs médaillons et leurs tenues en pied aux niveaux 1, 2 et 3. Le portrait du jeton suit le niveau réel du héros en partie. La fiche ouverte depuis le plateau montre la même tenue. Les autres pièces affichent un symbole d’échecs et les bordures portent la couleur du camp. Le prototype `/prototype/` monte le même registre de héros.
 
-Le décor et les pièces génériques gardent leur rendu 3D. La vue **Figurines** sur `/prototype-3d/?pieces=figures` permet de comparer les jetons aux sprites transparents de Slenth et Piz sur le même jeu. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches et les équipements restent à définir.
+Le décor et les pièces génériques gardent leur rendu 3D. La vue **Figurines** sur `/prototype-3d/?pieces=figures` permet de comparer les jetons aux sprites transparents de Slenth et Piz sur le même jeu. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches de promotion restent à définir.
 
 Si WebGL est indisponible, le jeu ouvre un plateau 2D dans la même partie, avec les mêmes règles et la même sauvegarde. Three.js r128 est fourni dans le dépôt sous licence MIT.
 
@@ -69,7 +69,7 @@ Si WebGL est indisponible, le jeu ouvre un plateau 2D dans la même partie, avec
 
 En partie, une élimination créditée donne 1 XP à un héros jusqu’au niveau 3. Les bonus déjà gagnés suivent Slenth et Piz quand ils sont promus en Dame. L’expérience des héros repart de zéro à chaque partie et l’expérience du profil conserve sa progression distincte.
 
-Les deux moteurs utilisent le registre et les règles de `prototype/heroes.js`. Chaque héros jouable a huit sprites WebP en 448 × 448 dans `prototype/assets/heroes/` avec la convention `<heroId>-<idle|move|attack|hit|death|skill|promotion|victory>.webp`. Le menu **Personnages** permet de regarder les poses. En jeu, elles sont déclenchées par les actions correspondantes. Les compétences de classe existantes restent la source des effets tactiques.
+Les deux moteurs utilisent le registre et les règles de `prototype/heroes.js`. Slenth et Piz disposent chacun de huit sprites WebP en 448 × 448 dans `prototype/assets/heroes/` avec la convention `<heroId>-<idle|move|attack|hit|death|skill|promotion|victory>.webp`. Le menu **Personnages** permet de regarder les poses. En jeu, elles sont déclenchées par les actions correspondantes. Les compétences de classe existantes restent la source des effets tactiques.
 
 Vérifier le registre, les bonus, la promotion et la présence des assets avec `node --test tests/heroes.test.cjs`.
 
@@ -77,7 +77,7 @@ Vérifier le registre, les bonus, la promotion et la présence des assets avec `
 
 La vue à jetons dispose de trois décors en volume. La Forêt est bordée de lanternes et de futaies, le Volcan de roches et d’un chenal incandescent, et la Neige de pins givrés et de cristaux. Le même quadrillage de 64 cases demeure jouable dans les trois thèmes.
 
-**Personnages** présente aussi les médaillons 2D de Shalan, Léonen, Jokash et Ritchard. Ils servent d’aperçus en attendant leur intégration aux parties.
+L’onglet **Équipement**, disponible sur les fiches et en partie, permet de combiner neuf accessoires cosmétiques sur la tenue de départ de chaque héros. Les pièces visibles dans le cadrage du portrait apparaissent aussi sur le jeton. Les choix sont enregistrés dans le navigateur. **Tenue du niveau** rétablit l’illustration correspondant au niveau actuel.
 
 ### Essai de Slenth en 3D articulée
 

@@ -2,9 +2,12 @@
 (() => {
   const roster = Object.freeze({
     slenth: Object.freeze({name:"Slenth", startFile:4, floats:false}),
-    piz: Object.freeze({name:"Piz", startFile:3, floats:true})
+    piz: Object.freeze({name:"Piz", startFile:3, floats:true}),
+    shalan: Object.freeze({name:"Shalan", startFile:2, tokenOnly:true}),
+    leonen: Object.freeze({name:"Léonen", startFile:5, tokenOnly:true}),
+    jokash: Object.freeze({name:"Jokash", startFile:1, tokenOnly:true}),
+    ritchard: Object.freeze({name:"Ritchard", startFile:6, tokenOnly:true})
   });
-  const planned = Object.freeze(["Shalan", "Léonen", "Jokash", "Ritchard"]);
   const clips = Object.freeze({
     idle: {label:"Repos", ms:0},
     move: {label:"Déplacement", ms:330},
@@ -21,8 +24,9 @@
   const src = (id, pose = "idle") => new URL(id + "-" + pose + ".webp", assets).href;
   const get = piece => roster[piece.heroId];
 
-  function place(pieces) {
+  function place(pieces, {tokens=false}={}) {
     for (const [id, hero] of Object.entries(roster)) {
+      if(hero.tokenOnly&&!tokens)continue;
       const pawn = pieces.find(p => p.side === "w" && p.t === "P" && p.r === 6 && p.c === hero.startFile);
       if (pawn) {
         pawn.heroId = id;
@@ -139,8 +143,9 @@
 
   function preload() {
     for (const id of Object.keys(roster)) {
+      if(roster[id].tokenOnly)continue;
       for (const pose of poses) new Image().src = src(id, pose);
     }
   }
-  window.DBCHeroes = {roster, planned, poses, clips, MAX_LEVEL, src, get, place, awardElimination, promotePawn, experience, cue, victory, image, token, animate, preload};
+  window.DBCHeroes = {roster, poses, clips, MAX_LEVEL, src, get, place, awardElimination, promotePawn, experience, cue, victory, image, token, animate, preload};
 })();
