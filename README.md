@@ -39,7 +39,7 @@ Pas encore dedans : classes, races, équipements, cartes, arbre complet des comp
 
 ## Version 3D low poly
 
-`prototype-3d/index.html` : même base de règles, en 3D low poly (Three.js fourni avec le prototype). Plateau et 6 pièces modélisés en code, 6 obstacles de la forêt qui s'écroulent, décors Forêt / Volcan / Neige, caméra libre (glisser, pincer) et vue isométrique.
+`prototype-3d/index.html` : même base de règles, avec un plateau vu du dessus et des jetons, six types de pièces, des obstacles destructibles et les décors Forêt, Volcan et Neige. La caméra isométrique reste accessible depuis le plateau.
 
 Autour du combat : écran d'accueil, profil (niveau, XP, or, cristaux), campagne de 8 missions notées sur 3 étoiles, boutique, boosters (raretés N / R / P / U / S), 3 objets de combat et 10 quêtes. La progression est enregistrée dans le navigateur (localStorage). Les prix, récompenses et niveaux des missions sont des valeurs de départ à équilibrer.
 
@@ -59,9 +59,9 @@ Mer, forêt, volcan, montagne, neige, désert, ruines, marais, ciel.
 
 ## Slenth et Piz sur le plateau
 
-Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis ouvrir `/prototype-3d/`. Les héros se retrouvent en e2 (Slenth) et d2 (Piz). L'écran **Personnages** affiche les quatre poses intégrées. Le prototype `/prototype/` monte le même registre de héros.
+Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis ouvrir `/prototype-3d/`. Les héros se retrouvent en e2 (Slenth) et d2 (Piz). L’écran **Personnages** présente leurs médaillons illustrés. Les autres pièces affichent un symbole d’échecs et les bordures portent la couleur du camp. Le prototype `/prototype/` monte le même registre de héros.
 
-Le décor et les pièces génériques gardent leur rendu 3D. Slenth et Piz utilisent une solution intermédiaire **2,5D** avec quatre images WebP transparentes par héros. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches et les équipements restent à définir.
+Le décor et les pièces génériques gardent leur rendu 3D. La vue **Figurines** sur `/prototype-3d/?pieces=figures` permet de comparer les jetons aux sprites transparents de Slenth et Piz sur le même jeu. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches et les équipements restent à définir.
 
 Si WebGL est indisponible, le jeu ouvre un plateau 2D dans la même partie, avec les mêmes règles et la même sauvegarde. Three.js r128 est fourni dans le dépôt sous licence MIT.
 
@@ -75,9 +75,9 @@ Vérifier le registre, les bonus, la promotion et la présence des assets avec `
 
 ### Essai de Slenth en 3D articulée
 
-Dans `/prototype-3d/`, Slenth charge un modèle GLB de 159 Kio depuis le dépôt. Pendant une partie, **Inspecter Slenth** rapproche la caméra. Faites glisser le plateau pour tourner autour de lui et utilisez **Échiquier** pour reprendre les commandes normales. L’inspection masque temporairement les figurines voisines qui pourraient obstruer le personnage.
+Dans `/prototype-3d/?pieces=figures`, Slenth charge un modèle GLB de 159 Kio depuis le dépôt. Pendant une partie, **Inspecter Slenth** rapproche la caméra. Faites glisser le plateau pour tourner autour de lui et utilisez **Échiquier** pour reprendre les commandes normales. L’inspection masque temporairement les figurines voisines qui pourraient obstruer le personnage.
 
-Le modèle est un essai visuel avec un squelette de 20 articulations et huit animations. Le moteur monte le sprite existant si le GLB ne se charge pas. L’URL `/prototype-3d/?slenth=sprite` permet de comparer les deux rendus à règles égales.
+Le modèle est un essai visuel avec un squelette de 20 articulations et huit animations. Le moteur monte le sprite existant si le GLB ne se charge pas. L’URL `/prototype-3d/?pieces=figures&slenth=sprite` affiche les figurines avec le sprite de Slenth.
 
 Reconstruction avec Blender 4.3 et gltfpack 1.3 depuis la racine du dépôt.
 

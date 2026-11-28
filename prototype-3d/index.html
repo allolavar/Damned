@@ -259,7 +259,7 @@ h3.sec{font:800 14px var(--fd);letter-spacing:.08em;margin:6px 0 0}
   <div class="phase" id="chip"></div>
   <div class="sw">
     <div class="stage" id="stage">
-      <canvas id="cv" role="img" aria-label="Plateau d'échecs en 3D low poly"></canvas>
+      <canvas id="cv" role="img" aria-label="Plateau tactique"></canvas>
       <div id="fallback-board" aria-label="Plateau en 2D" hidden></div>
       <div id="fxl"></div>
       <div class="ov" id="ov"></div>
@@ -306,11 +306,13 @@ if (!window.THREE) location.replace("../prototype/?renderer=2d");
 <script src="vendor/SkeletonUtils.r128.js"></script>
 <script src="slenth-trial.js"></script>
 <script src="heroes-board.js"></script>
+<script src="board-tokens.js"></script>
 <script>
 (function(){
 if(!window.THREE)return;
 const $=s=>document.querySelector(s);
-const H=window.DBCHeroes, HB=window.DBCHeroBoard;
+const H=window.DBCHeroes, HB=window.DBCHeroBoard, BT=window.DBCBoardTokens;
+const tokensOnly=new URLSearchParams(location.search).get("pieces")!=="figures";
 const ORTH=[[1,0],[-1,0],[0,1],[0,-1]],DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],KN=[[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
 const VAL={P:1,N:3,B:3,R:5,Q:9,K:20};
 const SIDES={w:{name:"Éveillés"},b:{name:"Portails"}};
@@ -826,7 +828,9 @@ function buildWorld(){
   if(th.lava){const s=add(world,box(9.6,.14,9.6),0xff5a1a,0,-.25,0,glow(0xff5a1a,1.2));s.castShadow=false}
   // cases
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
-    const light=(r+c)%2===0;let col=jit(light?th.tileA:th.tileB,R,.07),o=null;
+    const light=(r+c)%2===0, forestTokens=tokensOnly&&THEME==="foret";
+    const colors=forestTokens?[0x9c9b78,0x495846]:[th.tileA,th.tileB];
+    let col=jit(colors[light?0:1],R,.055),o=null;
     if(th.lava&&!light){col=0x7a2a10;o=glow(0xff5a1a,.75)}
     const t=add(world,box(.98,.2,.98),col,c-3.5,.1,r-3.5,o);t.castShadow=false;t.userData.cell={r,c};tileMeshes.push(t);
   }
@@ -938,26 +942,42 @@ function drawBadge(spr,p){
   spr.userData.tex.needsUpdate=true;
 }
 function makePiece(p){
-  const root=new THREE.Group(),hero=H.get(p)?HB.create(p):null;
-  const body=hero?new THREE.Group():buildPiece(p.t,p.side);
+  const root=new THREE.Group();
+  const hero=!tokensOnly&&H.get(p)?HB.create(p):null;
+  const token=tokensOnly?BT.create(p,G(p.t),TC[p.side].main):null;
+  const body=token?.body||(hero?new THREE.Group():buildPiece(p.t,p.side));
   if(hero){base(body,p.t,TC[p.side]);noRay(hero.shadow);root.add(hero.art,hero.shadow,hero.aura);if(hero.mount)root.add(hero.mount)}
   root.add(body);
-  const spr=makeBadge();spr.position.y=H.get(p)?.floats?2:HT[p.t]+.32;root.add(spr);
+  const spr=makeBadge();
+  if(token){spr.scale.set(.65,.17,1);spr.position.set(0,.14,.47)}
+  else spr.position.y=H.get(p)?.floats?2:HT[p.t]+.32;
+  root.add(spr);
   const rd=new THREE.Mesh(READY_G,OM.rd);rd.position.y=.25;rd.visible=false;noRay(rd);root.add(rd);
-  const sh=new THREE.Mesh(new THREE.IcosahedronGeometry(.62,1),SHIELD_M);sh.position.y=.8;sh.scale.y=1.35;sh.visible=false;noRay(sh);root.add(sh);
-  const fl=new THREE.Group();for(let i=0;i<3;i++){const f=new THREE.Mesh(cone(.1,.34,5),mat(0xff7a22,glow(0xff5a1a,1.3)));const a=i*2.1;f.position.set(Math.cos(a)*.22,.9+i*.12,Math.sin(a)*.22);fl.add(f);noRay(f)}
+  const sh=new THREE.Mesh(token?READY_G:new THREE.IcosahedronGeometry(.62,1),SHIELD_M);
+  sh.position.y=token ? .095 : .8;sh.scale.setScalar(token ? .8 : 1);
+  if(!token)sh.scale.y=1.35;
+  sh.visible=false;noRay(sh);root.add(sh);
+  const fl=new THREE.Group();for(let i=0;i<(token?0:3);i++){const f=new THREE.Mesh(cone(.1,.34,5),mat(0xff7a22,glow(0xff5a1a,1.3)));const a=i*2.1;f.position.set(Math.cos(a)*.22,.9+i*.12,Math.sin(a)*.22);fl.add(f);noRay(f)}
+  if(token){
+    const rim=new THREE.Mesh(READY_G,mat(0xe16c33,glow(0xff6e38,.65)));
+    rim.position.y=.095;rim.scale.setScalar(.93);noRay(rim);fl.add(rim);
+  }
   fl.visible=false;root.add(fl);
-  const px=new THREE.Mesh(cyl(.44,.44,HT[p.t],8),PICK);px.position.y=HT[p.t]/2;root.add(px);
+  const pickHeight=token ? .12 : HT[p.t];
+  const px=new THREE.Mesh(cyl(.46,.46,pickHeight,12),PICK);px.position.y=pickHeight/2;root.add(px);
   root.userData.pid=p.id;
   const x=p.c-3.5,z=p.r-3.5;root.position.set(x,0,z);
-  const o={id:p.id,t:p.t,side:p.side,root,body,hero,spr,rd,sh,fl,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
-  body.rotation.y=o.ry;dyn.add(root);
+  const o={id:p.id,t:p.t,side:p.side,root,body,hero,token,spr,rd,sh,fl,sx:x,sz:z,tx:x,tz:z,u:1,dur:.3,hop:0,ry:Math.atan2(p.face.dc,p.face.dr),rty:Math.atan2(p.face.dc,p.face.dr),lg:null,shake:0,dead:0,ph:Math.random()*6};
+  if(o.token)o.token.direction.rotation.y=o.ry;else body.rotation.y=o.ry;
+  dyn.add(root);
   if(hero)HB.update(hero,{dt:0,t:0,face:p.face,camera:cam,motion:{x:0,y:0,z:0},reduce});
   return o;
 }
 function makeObstacle(ob){
   const root=new THREE.Group(),g=new THREE.Group();root.add(g);OB[ob.kind](g,pal());
-  const px=new THREE.Mesh(cyl(.46,.46,1.3,8),PICK);px.position.y=.65;root.add(px);
+  if(tokensOnly)g.scale.setScalar(.72);
+  const pickHeight=tokensOnly ? .12 : 1.3;
+  const px=new THREE.Mesh(cyl(.46,.46,pickHeight,8),PICK);px.position.y=pickHeight/2;root.add(px);
   root.userData.oid=ob.id;g.rotation.y=(ob.id*1.7)%6.28;
   const x=ob.c-3.5,z=ob.r-3.5;root.position.set(x,0,z);dyn.add(root);
   return{id:ob.id,kind:ob.kind,root,g,theme:THEME,x,z,dead:0,pop:reduce?1:0};
@@ -976,7 +996,8 @@ function syncScene(){
   for(const p of S.pieces){
     ids.add(p.id);let o=pm.get(p.id);
     if(o&&o.t!==p.t){
-      if(o.hero){o.t=p.t;o.body.clear();base(o.body,p.t,TC[p.side])}
+      if(o.token){o.t=p.t;BT.setRole(o.token,p,G(p.t),TC[p.side].main)}
+      else if(o.hero){o.t=p.t;o.body.clear();base(o.body,p.t,TC[p.side])}
       else{removePiece(o);pm.delete(p.id);o=null}
     }
     if(!o){o=makePiece(p);pm.set(p.id,o)}
@@ -985,12 +1006,12 @@ function syncScene(){
     if(Math.abs(tx-o.tx)>.01||Math.abs(tz-o.tz)>.01){
       const cx=o.root.position.x,cz=o.root.position.z;o.sx=cx;o.sz=cz;o.tx=tx;o.tz=tz;
       o.face={dc:tx-cx,dr:tz-cz};
-      const L=Math.hypot(tx-cx,tz-cz);o.dur=reduce?.01:.22+Math.min(.5,L*.07);o.hop=o.hero?0:p.t==="N"?.9:Math.min(.55,.14+L*.05);o.u=0;HB.play(o.hero,"move",o.dur);
+      const L=Math.hypot(tx-cx,tz-cz);o.dur=reduce?.01:.22+Math.min(.5,L*.07);o.hop=o.token||o.hero?0:p.t==="N"?.9:Math.min(.55,.14+L*.05);o.u=0;HB.play(o.hero,"move",o.dur);
     }
     o.rty=Math.atan2(p.face.dc,p.face.dr);
     o.sh.visible=p.shield>0;o.fl.visible=p.burn>0;
     o.rd.visible=S.phase==="atk"&&!S.winner&&p.side===S.turn&&canAtk(p);
-    o.spr.visible=!!o.hero||p.hp<p.max||p.lvl>1||p.burn>0||p.shield>0||p.buff>0||p.t==="N"||S.sel===p.id;
+    o.spr.visible=!!p.heroId||p.hp<p.max||p.lvl>1||p.burn>0||p.shield>0||p.buff>0||p.t==="N"||S.sel===p.id;
     if(o.spr.visible)drawBadge(o.spr,p);
   }
   for(const[id,o]of[...pm])if(!ids.has(id)){pm.delete(id);o.dead=.001;HB.play(o.hero,"death");dying.push(o)}
@@ -1018,7 +1039,7 @@ function burst(x,y,z,n,cols,o){
 function cellPos(r,c){return{x:c-3.5,z:r-3.5}}
 function floatText(r,c,txt,type){
   if(!renderer||reduce||!txt)return;
-  const v=new THREE.Vector3(c-3.5,1.5,r-3.5).project(camera),w=stageEl.clientWidth,h=stageEl.clientHeight;
+  const v=new THREE.Vector3(c-3.5,tokensOnly ? .43 : 1.5,r-3.5-(tokensOnly ? .23 : 0)).project(camera),w=stageEl.clientWidth,h=stageEl.clientHeight;
   const el=document.createElement("span");el.className="fl "+type;el.textContent=txt;
   el.style.left=((v.x*.5+.5)*w)+"px";el.style.top=((-v.y*.5+.5)*h-8)+"px";$("#fxl").appendChild(el);setTimeout(()=>el.remove(),1200);
 }
@@ -1035,10 +1056,14 @@ function runFx(){
       const cs=OBC[f.kind]||["rock","rock2"],pl=pal();
       burst(p.x,.5,p.z,18,[pl[cs[0]],pl[cs[1]],pl[cs[0]]],{spd:2.2,up:3.2,life:.9,size:1.2});
       burst(p.x,.3,p.z,8,[0xcfc8b8,0xb9b3a5],{spd:1.2,up:1,life:.7,g:2,size:1.6});continue}
-    if(f.type==="move"||f.type==="death"||(f.type==="hit"&&f.heroId))continue;
+    if(f.type==="move"||f.type==="death"||(f.type==="hit"&&f.heroId&&!f.txt))continue;
     if(f.type==="skill"||f.type==="promotion"||f.type==="victory"){
       const o=pm.get(f.id);
       if(o?.hero)HB.play(o.hero,f.type,undefined,true);
+      if(o?.token){
+        const colors=f.type==="skill"?[0x7bb9f0,0xeff6ff]:[0xffd575,0xfff1c8];
+        burst(p.x,.4,p.z,13,colors,{spd:.9,up:1.5,life:.65,size:.55});
+      }
       continue;
     }
     if(f.type==="hit"){
@@ -1057,19 +1082,23 @@ let lastT=0;
 function stepAll(dt,t){
   for(const o of pm.values()){
     if(o.u<1){o.u=Math.min(1,o.u+dt/o.dur);const e=easeIO(o.u);o.root.position.x=o.sx+(o.tx-o.sx)*e;o.root.position.z=o.sz+(o.tz-o.sz)*e;o.root.position.y=Math.sin(o.u*Math.PI)*o.hop}
-    let d=o.rty-o.ry;d=Math.atan2(Math.sin(d),Math.cos(d));o.ry+=d*Math.min(1,reduce?1:dt*12);o.body.rotation.y=o.ry;
+    let d=o.rty-o.ry;d=Math.atan2(Math.sin(d),Math.cos(d));o.ry+=d*Math.min(1,reduce?1:dt*12);
+    if(o.token)o.token.direction.rotation.y=o.ry;else o.body.rotation.y=o.ry;
     let bx=0,bz=0,by=reduce?0:Math.sin(t*2+o.ph)*.018;
     if(o.lg){o.lg.t+=dt/.3;const k=Math.sin(Math.min(1,o.lg.t)*Math.PI)*.45;bx=o.lg.dx*k;bz=o.lg.dz*k;if(o.lg.t>=1)o.lg=null}
     if(o.shake>0){o.shake=Math.max(0,o.shake-dt);bx+=(Math.random()-.5)*.14;bz+=(Math.random()-.5)*.14}
     if(o.hero)HB.update(o.hero,{dt,t,face:o.face,camera:cam,motion:{x:reduce?0:bx,y:0,z:reduce?0:bz},reduce});
-    else o.body.position.set(bx,by,bz);
+    else o.body.position.set(reduce?0:bx,o.token?0:by,reduce?0:bz);
     if(o.fl.visible)o.fl.rotation.y=t*3;
     if(o.sh.visible)o.sh.rotation.y=t*.8;
   }
   for(const o of om.values()){if(o.pop<1){o.pop=Math.min(1,o.pop+dt/.35);o.root.scale.setScalar(.2+.8*Math.min(1,o.pop*1.15))}}
   for(let i=dying.length-1;i>=0;i--){
     const o=dying[i];o.dead+=dt;const k=Math.min(1,o.dead/(H.clips.death.ms/1000));
-    if(o.hero){
+    if(o.token){
+      o.root.scale.setScalar(Math.max(.001,1-k));
+      o.spr.visible=false;
+    }else if(o.hero){
       HB.update(o.hero,{dt,t,face:o.face,camera:cam,motion:{x:0,y:0,z:0},death:o.dead,reduce});
       o.hero.art.material.transparent=true;
       o.hero.art.material.opacity=1-Math.max(0,k-.45)/.55;
@@ -1116,14 +1145,16 @@ function setCam(){
   if(actor){
     cam.tx=actor.root.position.x;cam.ty=1.02;cam.tz=actor.root.position.z;
   }
-  const ortho=cam.iso||actor;
+  const ortho=cam.iso||actor||tokensOnly;
   camera=ortho?camO:camP;
   const d=ortho?18:fitDist()*cam.zoom;
   camera.position.set(cam.tx+d*Math.sin(cam.az)*Math.cos(cam.el),cam.ty+d*Math.sin(cam.el),cam.tz+d*Math.cos(cam.az)*Math.cos(cam.el));
   camera.lookAt(cam.tx,cam.ty,cam.tz);
   if(ortho){
     const asp=(stageEl.clientWidth||400)/(stageEl.clientHeight||500);
-    const hh=(actor?Math.max(1.15, .64/asp):Math.max(6.9/asp,4.9))*cam.zoom;
+    const top=tokensOnly&&!cam.iso;
+    const board=top?Math.max(4.81/asp,4.91):tokensOnly?Math.max(6.77/asp,4.87):Math.max(6.9/asp,4.9);
+    const hh=(actor?Math.max(1.15,.64/asp):board)*cam.zoom;
     camO.left=-hh*asp;camO.right=hh*asp;camO.top=hh;camO.bottom=-hh;camO.updateProjectionMatrix();
   }
 }
@@ -1138,7 +1169,7 @@ function camReset(){
   cam.inspectId=null;cam.tx=0;cam.ty=.4;cam.tz=0;
   if(wasInspecting)applyInspectionVisibility();
   inspectButton.setAttribute("aria-pressed","false");inspectButton.textContent="Inspecter Slenth";
-  if(cam.iso){cam.az=Math.PI/4;cam.el=.62}else{cam.az=0;cam.el=.9}cam.zoom=1;setCam()
+  if(cam.iso){cam.az=Math.PI/4;cam.el=.62}else{cam.az=0;cam.el=tokensOnly?Math.PI/2-.001:.9}cam.zoom=1;setCam()
 }
 function resize(){
   if(!renderer)return;const w=stageEl.clientWidth,h=stageEl.clientHeight;if(!w||!h)return;
@@ -1152,7 +1183,7 @@ if(renderer){
     const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
     if(ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)cam.zoom=Math.max(.55,Math.min(1.5,cam.zoom*pinch/d));pinch=d;setCam();return}
     if(!drag&&Math.hypot(e.clientX-startX,e.clientY-startY)>7)drag=true;
-    if(drag){cam.az-=dx*.008;cam.el=Math.max(.3,Math.min(1.4,cam.el+dy*.006));setCam()}
+    if(drag&&(!tokensOnly||cam.iso)){cam.az-=dx*.008;cam.el=Math.max(.3,Math.min(1.4,cam.el+dy*.006));setCam()}
   });
   const up=e=>{
     const had=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);
@@ -1192,7 +1223,7 @@ function frame(ms){
   const t=ms/1000,dt=Math.min(.05,t-lastT||.016);lastT=t;
   stepAll(dt,t);
   const slenth=S.pieces.find(p=>p.heroId==="slenth");
-  inspectButton.hidden=!pm.get(slenth?.id)?.hero.model;
+  inspectButton.hidden=tokensOnly||!pm.get(slenth?.id)?.hero?.model;
   if(cam.inspectId!==null){
     if(pm.has(cam.inspectId)){setCam();applyInspectionVisibility()}
     else camReset();
@@ -1203,7 +1234,7 @@ function frame(ms){
 /* ---------- Vignettes 3D pour les fiches ---------- */
 const SNAP={};
 function makeSnaps(){
-  if(!renderer)return;
+  if(!renderer||tokensOnly)return;
   const oldSize=renderer.getSize(new THREE.Vector2()),oldRatio=renderer.getPixelRatio();
   const oldColor=renderer.getClearColor(new THREE.Color()),oldAlpha=renderer.getClearAlpha();
   const sc=new THREE.Scene(),cm=new THREE.PerspectiveCamera(30,150/170,.1,60);
@@ -1223,8 +1254,8 @@ function makeSnaps(){
   }
 }
 
-const figOld=(t,sd)=>SNAP[sd+t]?`<img class="fig3" alt="" src="${SNAP[sd+t]}">`:`<span class="gl">${T[t].g}</span>`;
-const fig=(t,sd,f,hero)=>H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
+const figOld=(t,sd)=>tokensOnly?BT.markup({t,side:sd},G(t),{mini:true,color:TC[sd].main}):SNAP[sd+t]?`<img class="fig3" alt="" src="${SNAP[sd+t]}">`:`<span class="gl">${T[t].g}</span>`;
+const fig=(t,sd,f,hero)=>tokensOnly?BT.markup({t,side:sd,heroId:hero},G(t),{mini:true,color:TC[sd].main}):H.roster[hero]?H.image(hero,"fig3"):figOld(t,sd);
 const ARW=f=>f.dr<0?"↑":f.dr>0?"↓":f.dc<0?"←":"→";
 
 const pips=n=>Array.from({length:13},(_,i)=>`<i class="${i<n?"f":""}"></i>`).join("");
@@ -1369,7 +1400,15 @@ function applySkin(first){
 const FSOK=!!(document.fullscreenEnabled&&document.documentElement.requestFullscreen);
 const FSIC='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function toggleFs(){try{if(document.fullscreenElement)document.exitFullscreen();else{const p=document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
-function setView(iso){cam.iso=iso;SV.iso=iso;save();camReset();const b=$("#vIso");if(b){b.textContent=iso?"Vue 3D":"Vue iso";b.setAttribute("aria-pressed",iso)}}
+function setView(iso){
+  cam.iso=iso;
+  if(tokensOnly)SV.tokensIso=iso;else SV.iso=iso;
+  save();camReset();
+  const b=$("#vIso");
+  b.textContent=iso?(tokensOnly?"Vue du dessus":"Vue 3D"):"Vue iso";
+  b.setAttribute("aria-pressed",iso);
+  $("#camhint").textContent=tokensOnly&&!iso?"Pincer ou utiliser la molette pour zoomer":"Glisser : tourner · pincer : zoomer";
+}
 $("#vIso").addEventListener("click",()=>setView(!cam.iso));
 if(FSOK){$("#vFs").innerHTML=FSIC;$("#vFs").addEventListener("click",toggleFs)}else $("#vFs").hidden=true;
 /* ---------- Partie : lancement, objets, fin ---------- */
@@ -1530,12 +1569,12 @@ function viewProfile(){
 function viewHeroes(){
   return back("Personnages")+Object.entries(H.roster).map(([id,hero])=>`
     <article class="card hero-card" data-hero-card="${id}">
-      <img class="roster-art" src="${H.src(id)}" alt="${hero.name}">
+      ${tokensOnly?`<div class="coin-preview">${BT.markup({t:"P",side:"w",heroId:id},G("P"),{color:TC.w.main})}</div>`:`<img class="roster-art" src="${H.src(id)}" alt="${hero.name}">`}
       <div class="card-title"><h3>${hero.name}</h3><span>Pion · Niv. 1</span></div>
       <p>${T.P.hp} PV · ${T.P.atk} ATK · ${SK.P.n}</p>
       <p>${hero.floats?"Lévitation · ":""}${T.P.mv}</p>
       <p>Promotion en Dame sur la dernière rangée. 1 XP par élimination, jusqu’au niveau ${H.MAX_LEVEL}.</p>
-      <div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>
+      ${tokensOnly?"":`<div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>`}
     </article>`).join("")+
     `<section class="card"><h3>À intégrer</h3><p>${H.planned.join(" · ")}</p></section>`;
 }
@@ -1592,13 +1631,13 @@ function renderFallback(hl,sel){
     const p=at(r,c),ob=obsAt(r,c),key=r+","+c;
     const states=["fallback-cell",(r+c)%2===0?"light":"",p?.side==="b"?"enemy":"",hl[key]||"",sel?.r===r&&sel.c===c?"sel":""];
     const name=p?displayName(p)+", "+p.hp+" PV":ob?OBN[ob.kind]:"Case libre";
-    const token=p?(p.heroId?H.token(p,p.hp/p.max):T[p.t].g):ob?`<img class="obstacle" alt="" src="../assets/obstacles/foret/foret_${ob.kind}_intact.png">`:"";
+    const token=p?(tokensOnly?BT.markup(p,G(p.t),{color:TC[p.side].main,hp:p.hp<p.max||p.heroId?p.hp/p.max:null}):p.heroId?H.token(p,p.hp/p.max):T[p.t].g):ob?`<img class="obstacle" alt="" src="../assets/obstacles/foret/foret_${ob.kind}_intact.png">`:"";
     cells.push(`<button type="button" class="${states.join(" ")}" data-square="${key}" aria-label="${sq(r,c)} · ${name}">${token}${effects.has(key)?`<span class="status-text">${effects.get(key)}</span>`:""}</button>`);
   }
   board.innerHTML='<div class="fallback-grid">'+cells.join("")+'</div>';
   const cell=(r,c)=>board.querySelector('[data-square="'+r+','+c+'"]');
   if(focus)board.querySelector('[data-square="'+focus+'"]')?.focus({preventScroll:true});
-  H.animate(S.fx,cell);
+  if(!tokensOnly)H.animate(S.fx,cell);
 }
 $("#fallback-board").addEventListener("click",e=>{
   const cell=e.target.closest("[data-square]");
@@ -1670,8 +1709,8 @@ $("#sheet").addEventListener("click",e=>{
   if(a==="cam"){camReset();S.sheet=null;render()}
 });
 cv.addEventListener("pointerdown",()=>{const h=$("#camhint");if(h)h.classList.add("off")},{once:true});
-loadSave();H.preload();
-cam.iso=SV.iso??true;setView(cam.iso);
+loadSave();if(!tokensOnly)H.preload();
+cam.iso=tokensOnly?(SV.tokensIso??false):(SV.iso??true);setView(cam.iso);
 if(renderer){THEME=SV.themes.includes(SV.theme)?SV.theme:"foret";buildWorld();resize()}
 applySkin(true);
 init("ai");
