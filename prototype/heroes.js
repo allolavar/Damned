@@ -4,8 +4,19 @@
     slenth: Object.freeze({name:"Slenth", startFile:4, floats:false}),
     piz: Object.freeze({name:"Piz", startFile:3, floats:true})
   });
-  const roles = Object.freeze(["P", "N", "B", "R", "Q"]);
-  const poses = Object.freeze(["idle", "move", "attack", "hit"]);
+  const planned = Object.freeze(["Shalan", "Léonen", "Jokash", "Ritchard"]);
+  const clips = Object.freeze({
+    idle: {label:"Repos", ms:0},
+    move: {label:"Déplacement", ms:330},
+    attack: {label:"Attaque", ms:380},
+    hit: {label:"Impact", ms:280},
+    death: {label:"Défaite", ms:550},
+    skill: {label:"Compétence", ms:520},
+    promotion: {label:"Promotion", ms:650},
+    victory: {label:"Victoire", ms:840}
+  });
+  const poses = Object.freeze(Object.keys(clips));
+  const MAX_LEVEL = 3;
   const assets = new URL("assets/heroes/", document.currentScript.src);
   const src = (id, pose = "idle") => new URL(id + "-" + pose + ".webp", assets).href;
   const get = piece => roster[piece.heroId];
@@ -15,10 +26,46 @@
       const pawn = pieces.find(p => p.side === "w" && p.t === "P" && p.r === 6 && p.c === hero.startFile);
       if (pawn) {
         pawn.heroId = id;
-        pawn.evolutionStage = 0;
-        pawn.evolutionChoices = [];
+        pawn.heroXp = 0;
       }
     }
+  }
+
+  function awardElimination(piece) {
+    if (piece.lvl >= MAX_LEVEL) return false;
+    piece.lvl++;
+    if (get(piece)) piece.heroXp = piece.lvl - 1;
+    piece.max += 2;
+    piece.hp = Math.min(piece.max, piece.hp + 2);
+    piece.atk++;
+    return true;
+  }
+
+  function promotePawn(piece, queen) {
+    if (piece.t !== "P" || piece.r !== (piece.side === "w" ? 0 : 7)) return false;
+    if (!get(piece)) piece.lvl = 1;
+    const bonus = piece.lvl - 1;
+    piece.t = "Q";
+    piece.hp = piece.max = queen.hp + bonus * 2;
+    piece.atk = queen.atk + bonus;
+    piece.cd = 0;
+    return true;
+  }
+
+  function experience(piece) {
+    const xp = piece.heroXp ?? piece.lvl - 1;
+    return xp === MAX_LEVEL - 1 ? xp + " XP · Max" : xp + " XP · Prochain niveau à " + (xp + 1) + " XP";
+  }
+
+  function cue(events, piece, type, to) {
+    if (get(piece)) events.push({id:piece.id, heroId:piece.heroId, r:piece.r, c:piece.c, type, to});
+  }
+
+  function victory(battle) {
+    if (!battle.winner || battle.heroVictoryPlayed) return false;
+    battle.heroVictoryPlayed = true;
+    for (const piece of battle.pieces) if (piece.side === battle.winner) cue(battle.fx, piece, "victory");
+    return battle.fx.some(event => event.type === "victory");
   }
 
   function image(id, className = "") {
@@ -34,15 +81,14 @@
 
   function animate(events, cell) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const motion = {move: "move", lunge: "attack", hit: "hit", death: "hit"};
+    const delays = new Map();
     for (const event of events) {
-      const pose = motion[event.type];
+      const pose = event.type === "lunge" ? "attack" : event.type;
       const hero = roster[event.heroId];
-      if (!hero || !pose) continue;
+      if (!hero || !clips[pose]?.ms) continue;
       const origin = cell(event.r, event.c);
       const destination = event.to && cell(event.to.r, event.to.c);
       if (!origin) continue;
-      const piece = {heroId:event.heroId, side:event.side};
       const from = origin.getBoundingClientRect();
       const to = destination?.getBoundingClientRect();
       const backwards = event.type === "move";
@@ -53,7 +99,7 @@
       // Position the pose outside the transformed board so the cell geometry
       // and sprite remain aligned in both top-down and isometric views.
       const art = document.createElement("img");
-      art.src = src(piece.heroId, pose);
+      art.src = src(event.heroId, pose);
       art.className = "hero-motion";
       art.alt = "";
       const rect = liveArt?.getBoundingClientRect() || from;
@@ -71,14 +117,22 @@
         move: [travel, start],
         lunge: [start, travel, start],
         hit: [start, {transform:"translateX(5px) rotate(6deg)"}, start],
-        death: [start, {transform:"translateY(25%) rotate(72deg)", opacity:0}]
+        death: [start, {transform:"translateY(25%) rotate(58deg)", opacity:0}],
+        skill: [start, {filter:"drop-shadow(0 0 9px #9cddff)", transform:"scale(1.05)"}, start],
+        promotion: [start, {filter:"drop-shadow(0 0 12px #ffd571)", transform:"translateY(-8%)"}, start],
+        victory: [start, {transform:"translateY(-11%)"}, start]
       };
       if (liveArt && event.type !== "death") liveArt.style.visibility = "hidden";
+      const delay = delays.get(event.id) || 0;
+      const duration = clips[pose].ms;
+      delays.set(event.id, delay + duration);
+      art.style.opacity = "0";
       document.body.append(art);
-      const animation = art.animate(frames[event.type], {duration:event.type === "death" ? 510 : 330, easing:"ease-in-out"});
+      const keyframes = frames[event.type] || frames[pose];
+      const animation = art.animate(keyframes.map(frame => ({opacity:1, ...frame})), {delay, duration, easing:"ease-in-out"});
       animation.finished.catch(() => {}).finally(() => {
         art.remove();
-        if (liveArt) liveArt.style.visibility = "";
+        if (liveArt && delays.get(event.id) === delay + duration) liveArt.style.visibility = "";
       });
     }
   }
@@ -88,5 +142,5 @@
       for (const pose of poses) new Image().src = src(id, pose);
     }
   }
-  window.DBCHeroes = {roster, roles, poses, src, get, place, image, token, animate, preload};
+  window.DBCHeroes = {roster, planned, poses, clips, MAX_LEVEL, src, get, place, awardElimination, promotePawn, experience, cue, victory, image, token, animate, preload};
 })();

@@ -2,7 +2,7 @@
 (() => {
   const H = window.DBCHeroes;
   const textures = new Map();
-  const loader = new THREE.TextureLoader();
+  const loader = new THREE.TextureLoader().setCrossOrigin(undefined);
 
   function texture(id, pose) {
     const url = H.src(id, pose);
@@ -25,6 +25,7 @@
     map: new THREE.CanvasTexture(shadowCanvas), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1
   });
   const shadowPlane = new THREE.PlaneGeometry(.85, .65);
+  const auraRing = new THREE.RingGeometry(.39, .47, 32).rotateX(-Math.PI / 2);
 
   function create(piece) {
     const id = piece.heroId;
@@ -47,32 +48,63 @@
     const shadow = new THREE.Mesh(shadowPlane, shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = .075;
-    return {id, art, shadow, height, floats:H.roster[id].floats, pose:"idle", age:0};
+    const aura = new THREE.Mesh(auraRing, new THREE.MeshBasicMaterial({transparent:true, depthWrite:false}));
+    aura.position.y = .22;
+    aura.visible = false;
+    aura.raycast = () => {};
+    return {id, art, shadow, aura, height, floats:H.roster[id].floats, pose:"idle", age:0, queue:[]};
   }
 
-  function play(state, pose, duration) {
+  function play(state, pose, duration = H.clips[pose].ms / 1000, enqueue = false) {
     if (!state) return;
+    if (enqueue && state.pose !== "idle") {
+      state.queue.push({pose, duration});
+      return;
+    }
     state.pose = pose;
+    state.art.material.map = texture(state.id, pose);
     state.age = 0;
     state.duration = duration;
   }
 
   function update(state, {dt, t, face, camera, motion, death, reduce}) {
     state.age += dt;
-    if (state.pose !== "idle" && state.age >= state.duration && !death) state.pose = "idle";
+    if (state.pose !== "idle" && state.age >= state.duration && !death) {
+      const next = state.queue.shift();
+      if (next) play(state, next.pose, next.duration);
+      else state.pose = "idle";
+    }
     const art = state.art;
-    art.material.map = texture(state.id, death ? "hit" : state.pose);
+    art.material.map = texture(state.id, death ? "death" : state.pose);
     const hover = state.floats ? .28 + (reduce ? 0 : Math.sin(t * 2.7) * .055) : 0;
     const breath = reduce || state.pose !== "idle" ? 0 : Math.sin(t * 2.7) * .012;
-    const fall = death ? Math.min(1, death / .55) : 0;
+    const fall = death ? Math.min(1, death / (H.clips.death.ms / 1000)) : 0;
     const progress = state.duration ? state.age / state.duration : 0;
-    const impact = state.pose === "hit" ? Math.sin(Math.min(1, progress) * Math.PI) : 0;
+    const pulse = reduce || state.pose === "idle" ? 0 : Math.sin(Math.min(1, progress) * Math.PI);
+    const impact = state.pose === "hit" ? pulse : 0;
+    const rising = state.pose === "victory" || state.pose === "promotion";
+    const casting = state.pose === "skill";
+    const rise = rising ? pulse * .15 : 0;
+    state.aura.visible = !death && pulse > 0 && (casting || rising);
+    if (state.aura.visible) {
+      state.aura.material.color.set(casting ? 0x9cddff : 0xffd571);
+      state.aura.material.opacity = pulse * .92;
+      state.aura.scale.setScalar(1 + pulse * .28);
+    }
+    art.material.color.setRGB(1, 1, 1);
+    if (casting) art.material.color.setRGB(1 - pulse * .21, 1, 1);
+    if (rising) art.material.color.setRGB(1, 1, 1 - pulse * .22);
     const screenRight = face.dc * Math.cos(camera.az) - face.dr * Math.sin(camera.az);
     const direction = screenRight < -.08 ? -1 : 1;
     art.scale.set(state.height, state.height + breath, 1);
-    art.position.set(motion.x, .12 + hover * (1 - fall) + motion.y - fall * .15, motion.z);
+    art.position.set(motion.x, .12 + hover * (1 - fall) + motion.y + rise - fall * .15, motion.z);
     art.material.rotation = reduce ? 0 : direction * (-fall * 1.25 + impact * .12 + (state.pose === "move" ? .10 : 0) + (state.floats ? breath : 0));
   }
 
-  window.DBCHeroBoard = {create, play, update};
+  function dispose(state) {
+    state.art.material.dispose();
+    state.aura.material.dispose();
+  }
+
+  window.DBCHeroBoard = {create, play, update, dispose};
 })();

@@ -334,7 +334,7 @@ const SK={
 function hit(t,amt,src,pure,tag){
   if(!pure&&t.shield>0)amt=Math.max(1,Math.ceil(amt/2));
   t.hp-=amt;fx(t,"hit","-"+amt+(tag?" "+tag:""));
-  if(t.heroId)S.fx.push({...t,type:t.hp<=0?"death":"hit"});
+  H.cue(S.fx,t,t.hp<=0?"death":"hit");
   L(t.side===(src?src.side:"x")?t.side:(src?src.side:t.side),src?`${nm(src)} frappe ${nm(t)} : ${amt} dégâts${tag?" ("+tag+")":""}.`:`${nm(t)} brûle : ${amt} dégâts.`);
   if(t.hp<=0){kill(t,src);return{amt,dead:true}}
   return{amt,dead:false};
@@ -346,16 +346,13 @@ function kill(t,src){
   if(t.t==="K")S.winner=opp(t.side);
 }
 function levelUp(p){
-  if(p.lvl>=3)return;
-  p.lvl++;if(p.heroId){p.evolutionStage=p.lvl-1;L(p.side,`${heroName(p)} atteint un nouveau palier d'évolution (classe à définir).`);}p.max+=2;p.hp=Math.min(p.max,p.hp+2);p.atk+=1;
+  if(!H.awardElimination(p))return;
   fx(p,"heal","Niv."+p.lvl);L(p.side,`${nm(p)} passe niveau ${p.lvl}.`);
 }
 function promote(p){
-  if(p.t==="P"&&((p.side==="w"&&p.r===0)||(p.side==="b"&&p.r===7))){
-    p.t="Q";p.hp=p.max=T.Q.hp;p.atk=T.Q.atk;p.cd=0;
-    if(p.heroId){p.evolutionStage=(p.evolutionStage||0)+1;fx(p,"heal","Évolution");L(p.side,`${heroName(p)} évolue en Dame ; son identité est conservée.`);}
-    else{p.lvl=1;fx(p,"heal","Dame");L(p.side,`Un Pion (${SIDES[p.side].name}) est promu en Dame.`);}
-  }
+  if(!H.promotePawn(p,T.Q))return;
+  H.cue(S.fx,p,"promotion");
+  fx(p,"heal","Dame");L(p.side,`${nm(p)} accède à la promotion en Dame.`);
 }
 
 function init(mode){
@@ -390,7 +387,7 @@ function endTurn(){
 }
 function doMove(p,r,c){
   L(p.side,`${nm(p)} va en ${sq(r,c)}.`);
-  if(p.heroId)S.fx.push({...p,type:"move",to:{r,c}});
+  H.cue(S.fx,p,"move",{r,c});
   const mdr=r-p.r,mdc=c-p.c;
   p.r=r;p.c=c;S.started=true;
   if(p.t!=="P")p.face=faceOf(mdr,mdc);
@@ -400,7 +397,7 @@ function doMove(p,r,c){
   toAttackPhase();
 }
 function doAttack(p,t){
-  if(p.heroId)S.fx.push({...p,type:"lunge",to:{r:t.r,c:t.c}});
+  H.cue(S.fx,p,"lunge",{r:t.r,c:t.c});
   turnTo(p,t);
   const rm=rearMult(p,t);
   hit(t,dmgOf(p,rm),p,false,rm>1?"dos":"");
@@ -415,6 +412,7 @@ function useSkill(p,t){
   const k=SK[p.t];
   S.mana[p.side]-=k.cost;p.cd=k.cd;p.usedSkill=true;S.started=true;S.skill=null;
   L(p.side,`${nm(p)} lance ${k.n}.`);
+  H.cue(S.fx,p,"skill");
   k.run(p,t);
   if(S.winner){S.sel=null;render();return}
   S.sel=p.id;render();
@@ -682,7 +680,7 @@ function popHTML(p){
   else sk=`<div class="why">${k.n} · ${k.cost} mana · recharge ${k.cd} tours</div>`;
   const det=S.info?`<div class="det"><p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
   const pick=(p.t==="N"&&!S.started&&(p.side==="w"||S.mode==="pvp"))?`<div class="srow"><span>Rôle</span><div class="seg" role="group"><button class="btn" data-kid="${p.id}" data-m="sentinel" aria-pressed="${p.mode==="sentinel"}">Sentinelle</button><button class="btn" data-kid="${p.id}" data-m="lance" aria-pressed="${p.mode==="lance"}">Lancier</button></div></div>`:"";
-  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,null,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/3</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
+  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,null,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bar ${hpc(p)}"><u style="width:${Math.max(0,p.hp/p.max*100)}%"></u></div>
   <div class="ps"><span>PV <b>${p.hp}/${p.max}</b></span><span>ATK <b>${atkNow}</b></span><span>Attaques <b>${p.atks}/2</b></span>${p.t==="P"?"":`<span>Regard <b>${ARW(p.face)}</b></span>`}</div>
   ${chips?`<div class="chips">${chips}</div>`:""}
@@ -719,6 +717,7 @@ function sheetHTML(){
   <div class="card log"><h3>Journal</h3>${S.log.map(e=>`<p class="${e.s}">${e.t}</p>`).join("")||"<p>Rien pour l'instant.</p>"}</div>`;
 }
 function render(){
+  const heroVictory=H.victory(S);
   const sel=S.sel?byId(S.sel):null;
   const hl={};
   if(sel&&!S.winner){
@@ -764,6 +763,7 @@ function render(){
   $("#last").innerHTML=S.log.slice(0,2).map(e=>`<p class="${e.s}">${e.t}</p>`).join("");
   const win=S.winner==="w";
   $("#popbar").innerHTML=sel&&!S.winner?popHTML(sel):"";
+  $("#ov").classList.toggle("hero-result",heroVictory);
   $("#ov").innerHTML=(S.winner?`<div class="endc"><h2>${win?"Victoire des Éveillés":"Les Portails l'emportent"}</h2><p>${S.why||`Le Roi ${win?"des Portails":"des Éveillés"} est tombé.`}</p><button class="btn pri" data-act="new">Rejouer</button></div>`:"");
   
   const sh=$("#sheet");

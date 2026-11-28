@@ -64,3 +64,11 @@ Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis
 Le décor et les pièces génériques gardent leur rendu 3D. Slenth et Piz utilisent une solution intermédiaire **2,5D** avec quatre images WebP transparentes par héros. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches et les équipements restent à définir.
 
 Si WebGL est indisponible, le jeu ouvre un plateau 2D dans la même partie, avec les mêmes règles et la même sauvegarde. Three.js r128 est fourni dans le dépôt sous licence MIT.
+
+### Progression et animations
+
+En partie, une élimination créditée donne 1 XP à un héros jusqu’au niveau 3. Les bonus déjà gagnés suivent Slenth et Piz quand ils sont promus en Dame. L’expérience des héros repart de zéro à chaque partie et l’expérience du profil conserve sa progression distincte.
+
+Les deux moteurs utilisent le registre et les règles de `prototype/heroes.js`. Chaque héros jouable a huit sprites WebP en 448 × 448 dans `prototype/assets/heroes/` avec la convention `<heroId>-<idle|move|attack|hit|death|skill|promotion|victory>.webp`. Le menu **Personnages** permet de regarder les poses. En jeu, elles sont déclenchées par les actions correspondantes. Les compétences de classe existantes restent la source des effets tactiques.
+
+Vérifier le registre, les bonus, la promotion et la présence des assets avec `node --test tests/heroes.test.cjs`.

@@ -8,3 +8,8 @@
 .hero-motion{position:fixed;z-index:8;pointer-events:none;object-fit:contain;object-position:bottom}
 @keyframes hero-hover{50%{translate:0 -5%;rotate:1.2deg}}
 @media(prefers-reduced-motion:reduce){.hero-floating .hero-art{animation:none}}
+
+@media(prefers-reduced-motion:no-preference){
+  .hero-result .endc{animation:hero-reveal-result .2s ease .8s both}
+}
+@keyframes hero-reveal-result{from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}

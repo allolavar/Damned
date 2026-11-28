@@ -398,7 +398,7 @@ const SK={
 
 function hit(t,amt,src,pure,tag){
   if(!pure&&t.shield>0)amt=Math.max(1,Math.ceil(amt/2));
-  if(t.heroId)S.fx.push({...t,type:t.hp-amt<=0?"death":"hit"});
+  H.cue(S.fx,t,t.hp-amt<=0?"death":"hit");
   if(tag==="dos"&&src&&src.side==="w")S.stats.backs++;t.hp-=amt;fx(t,"hit","-"+amt+(tag?" "+tag:""));
   L(t.side===(src?src.side:"x")?t.side:(src?src.side:t.side),src?`${nm(src)} frappe ${nm(t)} : ${amt} dégâts${tag?" ("+tag+")":""}.`:`${nm(t)} brûle : ${amt} dégâts.`);
   if(t.hp<=0){kill(t,src);return{amt,dead:true}}
@@ -411,17 +411,14 @@ function kill(t,src){
   if(t.t==="K")S.winner=opp(t.side);
 }
 function levelUp(p){
-  if(p.lvl>=3)return;
-  p.lvl++;if(p.heroId)p.evolutionStage=p.lvl-1;p.max+=2;p.hp=Math.min(p.max,p.hp+2);p.atk+=1;
+  if(!H.awardElimination(p))return;
   fx(p,"heal","Niv."+p.lvl);L(p.side,`${nm(p)} passe niveau ${p.lvl}.`);
 }
 function promote(p){
-  if(p.t==="P"&&((p.side==="w"&&p.r===0)||(p.side==="b"&&p.r===7))){
-    if(p.side==="w")S.stats.promo++;p.t="Q";p.hp=p.max=T.Q.hp;p.atk=T.Q.atk;p.cd=0;
-    if(p.heroId)p.evolutionStage++;
-    else p.lvl=1;
-    fx(p,"heal","Dame");L(p.side,`${nm(p)} accède à la promotion en Dame.`);
-  }
+  if(!H.promotePawn(p,T.Q))return;
+  if(p.side==="w")S.stats.promo++;
+  H.cue(S.fx,p,"promotion");
+  fx(p,"heal","Dame");L(p.side,`${nm(p)} accède à la promotion en Dame.`);
 }
 
 function init(mode){
@@ -460,7 +457,7 @@ function endTurn(){
 }
 function doMove(p,r,c){
   L(p.side,`${nm(p)} va en ${sq(r,c)}.`);
-  if(p.heroId)S.fx.push({...p,type:"move",to:{r,c}});
+  H.cue(S.fx,p,"move",{r,c});
   const mdr=r-p.r,mdc=c-p.c;
   p.r=r;p.c=c;S.started=true;
   if(p.t!=="P")p.face=faceOf(mdr,mdc);
@@ -476,7 +473,7 @@ function crumble(t,p){
 }
 function doAttack(p,t){
   turnTo(p,t);
-  S.fx.push({...p,type:"lunge",to:{r:t.r,c:t.c}});
+  S.fx.push({id:p.id,r:p.r,c:p.c,type:"lunge",heroId:p.heroId,to:{r:t.r,c:t.c}});
   if(t.obs)crumble(t,p);
   else{const rm=rearMult(p,t);hit(t,dmgOf(p,rm),p,false,rm>1?"dos":"")}
   p.atks++;p.hitIds.push(t.id);
@@ -490,6 +487,7 @@ function useSkill(p,t){
   const k=SK[p.t];
   if(p.side==="w")S.stats.skills++;S.mana[p.side]-=k.cost;p.cd=k.cd;p.usedSkill=true;S.started=true;S.skill=null;
   L(p.side,`${nm(p)} lance ${k.n}.`);
+  H.cue(S.fx,p,"skill");
   k.run(p,t);
   if(S.winner){S.sel=null;render();return}
   S.sel=p.id;render();
@@ -939,7 +937,7 @@ function drawBadge(spr,p){
 function makePiece(p){
   const root=new THREE.Group(),hero=H.get(p)?HB.create(p):null;
   const body=hero?new THREE.Group():buildPiece(p.t,p.side);
-  if(hero){base(body,p.t,TC[p.side]);noRay(hero.shadow);root.add(hero.art,hero.shadow)}
+  if(hero){base(body,p.t,TC[p.side]);noRay(hero.shadow);root.add(hero.art,hero.shadow,hero.aura)}
   root.add(body);
   const spr=makeBadge();spr.position.y=H.get(p)?.floats?2:HT[p.t]+.32;root.add(spr);
   const rd=new THREE.Mesh(READY_G,OM.rd);rd.position.y=.25;rd.visible=false;noRay(rd);root.add(rd);
@@ -965,7 +963,7 @@ function rebuildObstacles(){for(const o of om.values())dyn.remove(o.root);om.cle
 function removePiece(o){
   dyn.remove(o.root);
   if(o.spr){o.spr.userData.tex.dispose();o.spr.material.dispose()}
-  if(o.hero)o.hero.art.material.dispose();
+  if(o.hero)HB.dispose(o.hero);
 }
 function clearAll(){for(const o of pm.values())removePiece(o);pm.clear();rebuildObstacles();for(const d of dying)removePiece(d);dying.length=0}
 function syncScene(){
@@ -992,7 +990,7 @@ function syncScene(){
     o.spr.visible=!!o.hero||p.hp<p.max||p.lvl>1||p.burn>0||p.shield>0||p.buff>0||p.t==="N"||S.sel===p.id;
     if(o.spr.visible)drawBadge(o.spr,p);
   }
-  for(const[id,o]of[...pm])if(!ids.has(id)){pm.delete(id);o.dead=.001;dying.push(o)}
+  for(const[id,o]of[...pm])if(!ids.has(id)){pm.delete(id);o.dead=.001;HB.play(o.hero,"death");dying.push(o)}
   const oi=new Set();
   for(const ob of S.obs){
     oi.add(ob.id);let o=om.get(ob.id);
@@ -1035,6 +1033,11 @@ function runFx(){
       burst(p.x,.5,p.z,18,[pl[cs[0]],pl[cs[1]],pl[cs[0]]],{spd:2.2,up:3.2,life:.9,size:1.2});
       burst(p.x,.3,p.z,8,[0xcfc8b8,0xb9b3a5],{spd:1.2,up:1,life:.7,g:2,size:1.6});continue}
     if(f.type==="move"||f.type==="death"||(f.type==="hit"&&f.heroId))continue;
+    if(f.type==="skill"||f.type==="promotion"||f.type==="victory"){
+      const o=pm.get(f.id);
+      if(o?.hero)HB.play(o.hero,f.type,undefined,true);
+      continue;
+    }
     if(f.type==="hit"){
       const o=pieceAt(f.r,f.c);if(o){o.shake=.28;HB.play(o.hero,"hit",.28)}
       burst(p.x,.8,p.z,12,[0xff5578,0xffd0d8,0xffffff],{spd:2.4,up:2.2,life:.55});
@@ -1062,7 +1065,7 @@ function stepAll(dt,t){
   }
   for(const o of om.values()){if(o.pop<1){o.pop=Math.min(1,o.pop+dt/.35);o.root.scale.setScalar(.2+.8*Math.min(1,o.pop*1.15))}}
   for(let i=dying.length-1;i>=0;i--){
-    const o=dying[i];o.dead+=dt;const k=Math.min(1,o.dead/.55);
+    const o=dying[i];o.dead+=dt;const k=Math.min(1,o.dead/(H.clips.death.ms/1000));
     if(o.hero){
       HB.update(o.hero,{dt,t,face:o.face,camera:cam,motion:{x:0,y:0,z:0},death:o.dead,reduce});
       o.hero.art.material.transparent=true;
@@ -1233,7 +1236,7 @@ function popHTML(p){
   else sk=`<div class="why">${k.n} · ${k.cost} mana · recharge ${k.cd} tours</div>`;
   const det=S.info?`<div class="det"><p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
   const pick=(p.t==="N"&&!S.started&&(p.side==="w"||S.mode==="pvp"))?`<div class="srow"><span>Rôle</span><div class="seg" role="group"><button class="btn" data-kid="${p.id}" data-m="sentinel" aria-pressed="${p.mode==="sentinel"}">Sentinelle</button><button class="btn" data-kid="${p.id}" data-m="lance" aria-pressed="${p.mode==="lance"}">Lancier</button></div></div>`:"";
-  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/3</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
+  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/${H.MAX_LEVEL}${p.heroId?" · "+H.experience(p):""}</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bar ${hpc(p)}"><u style="width:${Math.max(0,p.hp/p.max*100)}%"></u></div>
   <div class="ps"><span>PV <b>${p.hp}/${p.max}</b></span><span>ATK <b>${atkNow}</b></span><span>Attaques <b>${p.atks}/2</b></span>${p.t==="P"?"":`<span>Regard <b>${ARW(p.face)}</b></span>`}</div>
   ${chips?`<div class="chips">${chips}</div>`:""}
@@ -1484,16 +1487,16 @@ function viewProfile(){
   <div class="card"><h3 class="sec">Sauvegarde</h3><p class="note">${M.reset?"Toute la progression sera effacée. Confirmer ?":"Repartir de zéro : or, cristaux, campagne et déblocages."}</p><div class="brow"><button class="btn" data-act="reset">${M.reset?"Oui, tout effacer":"Réinitialiser la progression"}</button>${M.reset?'<button class="btn pri" data-act="noreset">Annuler</button>':""}</div></div>`;
 }
 function viewHeroes(){
-  const poseNames={idle:"Repos",move:"Déplacement",attack:"Attaque",hit:"Impact"};
   return back("Personnages")+Object.entries(H.roster).map(([id,hero])=>`
     <article class="card hero-card" data-hero-card="${id}">
       <img class="roster-art" src="${H.src(id)}" alt="${hero.name}">
       <div class="card-title"><h3>${hero.name}</h3><span>Pion · Niv. 1</span></div>
       <p>${T.P.hp} PV · ${T.P.atk} ATK · ${SK.P.n}</p>
       <p>${hero.floats?"Lévitation · ":""}${T.P.mv}</p>
-      <p>Évolutions disponibles dans le prototype · Dame</p>
-      <div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${poseNames[pose]}</button>`).join("")}</div>
-    </article>`).join("");
+      <p>Promotion en Dame sur la dernière rangée. 1 XP par élimination, jusqu’au niveau ${H.MAX_LEVEL}.</p>
+      <div class="pose-controls" aria-label="Poses">${H.poses.map(pose=>`<button class="btn" data-pose="${pose}" aria-pressed="${pose==="idle"}">${H.clips[pose].label}</button>`).join("")}</div>
+    </article>`).join("")+
+    `<section class="card"><h3>À intégrer</h3><p>${H.planned.join(" · ")}</p></section>`;
 }
 function renderHome(){
   const v=M.view;
@@ -1562,6 +1565,7 @@ $("#fallback-board").addEventListener("click",e=>{
 });
 
 function render(){
+  const heroVictory=H.victory(S);
   const sel=S.sel?byId(S.sel):null;
   const hl={};
   if(sel&&!S.winner){
@@ -1584,6 +1588,7 @@ function render(){
   eb.textContent=S.busy?"Les Portails jouent…":S.phase==="move"?(mustMove()?"Le Roi doit bouger":"Passer au combat"):(n?`Terminer (${n} attaque${n>1?"s":""} perdue${n>1?"s":""})`:"Terminer le tour");
   $("#last").innerHTML=S.log.slice(0,2).map(e=>`<p class="${e.s}">${e.t}</p>`).join("");
   $("#popbar").innerHTML=sel&&!S.winner?popHTML(sel):"";
+  $("#ov").classList.toggle("hero-result",heroVictory);
   $("#ov").innerHTML=S.winner?endHTML():"";
   const sh=$("#sheet");
   sh.hidden=!S.sheet;
