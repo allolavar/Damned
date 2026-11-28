@@ -1,0 +1,24 @@
+#fallback-board{position:absolute;inset:0;display:grid;place-content:center;container-type:size}
+#fallback-board[hidden]{display:none}
+.fallback-grid{display:grid;grid-template-columns:repeat(8,1fr);width:min(96cqw,82cqh);border:2px solid #9f8650;border-radius:7px;box-shadow:0 14px 30px #0009}
+.fallback-cell{position:relative;border:1px solid #141b19a6;aspect-ratio:1;background:#344b39;color:#d9eee5;font-size:clamp(15px,5.3cqw,32px);font-family:serif;padding:0;line-height:1;cursor:pointer}
+.fallback-cell.light{background:#687b56}
+.fallback-cell.enemy{color:#ffc9cc}
+.fallback-cell.sel,.fallback-cell.mv,.fallback-cell.at,.fallback-cell.sk{box-shadow:inset 0 0 0 2px var(--tile-glow);background-image:radial-gradient(transparent,var(--tile-glow))}
+.fallback-cell.sel{--tile-glow:#ffc659}
+.fallback-cell.mv{--tile-glow:#5cbde7}
+.fallback-cell.at{--tile-glow:#ff657d}
+.fallback-cell.sk{--tile-glow:#dfafef}
+.fallback-cell:focus-visible{z-index:2;outline:2px solid #fce0a6}
+.fallback-cell .hero-token{position:absolute;inset:auto -24% 0;width:148%;height:162%}
+.fallback-cell .hero-health{top:19%}
+.fallback-cell .hero-art{height:80%}
+.fallback-cell .obstacle{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.fallback-cell .status-text{position:absolute;inset:0;display:grid;place-items:center;z-index:2;color:#fff4d3;font:700 11px system-ui;text-shadow:0 1px 3px #000;pointer-events:none;animation:fallback-feedback 950ms both}
+@keyframes fallback-feedback{0%{opacity:1}90%,100%{opacity:0}}
+#stage.no-webgl #cv,#stage.no-webgl #camhint,#stage.no-webgl #vIso{display:none}
+.hero-card .roster-art{width:100%;height:192px;display:block;object-fit:contain}
+.hero-card .card-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hero-card .pose-controls{display:flex;gap:5px;flex-wrap:wrap}
+.hero-card h3{margin:4px 0 10px}
+.hero-card p{margin:5px 0;font-size:13px}

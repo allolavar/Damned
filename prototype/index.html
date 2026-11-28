@@ -235,6 +235,8 @@ h2.sec{font:800 15px var(--fd);letter-spacing:.08em;margin:0 0 10px}
       </ol>
       <p class="note">Valeurs à équilibrer ensemble : mana de départ, gain par tour, bonus de niveau. Pas encore dans ce prototype : classes et races, équipements, cartes, arbre complet des compétences du GDD.</p>
     </div></template>
+<link rel="stylesheet" href="heroes.css">
+<script src="heroes.js"></script>
 <script src="personnages.js"></script>
 <script>
 
@@ -252,8 +254,8 @@ const T={
   K:{n:"Roi",role:"Seigneur de guerre",g:"♚",hp:12,atk:11,mv:"1 case dans toutes les directions. Attaque les 8 cases voisines. S'il tombe, la partie est perdue."}
 };
 // Chaque héros commence comme PION ; sa future classe ne dépend pas de son identité.
-const HEROES = Object.freeze({slenth:{name:"Slenth",visual:"slenth",startRole:"P",evolutions:[]}});
-const heroName=p=>p.heroId&&HEROES[p.heroId]?HEROES[p.heroId].name:null;
+const H=window.DBCHeroes;
+const heroName=p=>H.get(p)?.name;
 const displayName=p=>heroName(p)?heroName(p)+" ("+T[p.t].n+")":T[p.t].n;
 const G=t=>T[t].g+"︎";
 const inb=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
@@ -332,6 +334,7 @@ const SK={
 function hit(t,amt,src,pure,tag){
   if(!pure&&t.shield>0)amt=Math.max(1,Math.ceil(amt/2));
   t.hp-=amt;fx(t,"hit","-"+amt+(tag?" "+tag:""));
+  if(t.heroId)S.fx.push({...t,type:t.hp<=0?"death":"hit"});
   L(t.side===(src?src.side:"x")?t.side:(src?src.side:t.side),src?`${nm(src)} frappe ${nm(t)} : ${amt} dégâts${tag?" ("+tag+")":""}.`:`${nm(t)} brûle : ${amt} dégâts.`);
   if(t.hp<=0){kill(t,src);return{amt,dead:true}}
   return{amt,dead:false};
@@ -359,10 +362,7 @@ function init(mode){
   uid=0;
   const back="RNBQKBNR",ps=[];
   for(let c=0;c<8;c++){ps.push(mk(back[c],"b",0,c),mk("P","b",1,c),mk("P","w",6,c),mk(back[c],"w",7,c))}
-  // Slenth rejoint l'équipe des Éveillés en tant que pion jouable (e2).
-  // Les autres héros seront ajoutés individuellement après validation de leurs visuels.
-  const slenthPawn=ps.find(p=>p.side==="w"&&p.t==="P"&&p.r===6&&p.c===4);
-  if(slenthPawn){slenthPawn.heroId="slenth";slenthPawn.evolutionStage=0;slenthPawn.evolutionChoices=[];}
+  H.place(ps);
   for(const p of ps)if(p.t==="N")p.mode=p.side==="w"?(p.c===1?"sentinel":"lance"):(Math.random()<.5?"sentinel":"lance");
   S={pieces:ps,turn:"w",turnNo:1,mana:{w:3,b:3},sel:null,skill:null,phase:"move",started:false,log:[],winner:null,fx:[],mode:mode||(S?S.mode:"ai"),sheet:null,info:false,view3d:S?S.view3d:true,busy:false};
   startTurn();
@@ -390,6 +390,7 @@ function endTurn(){
 }
 function doMove(p,r,c){
   L(p.side,`${nm(p)} va en ${sq(r,c)}.`);
+  if(p.heroId)S.fx.push({...p,type:"move",to:{r,c}});
   const mdr=r-p.r,mdc=c-p.c;
   p.r=r;p.c=c;S.started=true;
   if(p.t!=="P")p.face=faceOf(mdr,mdc);
@@ -399,6 +400,7 @@ function doMove(p,r,c){
   toAttackPhase();
 }
 function doAttack(p,t){
+  if(p.heroId)S.fx.push({...p,type:"lunge",to:{r:t.r,c:t.c}});
   turnTo(p,t);
   const rm=rearMult(p,t);
   hit(t,dmgOf(p,rm),p,false,rm>1?"dos":"");
@@ -618,8 +620,8 @@ const CH={
   }
 };
 function fig(t,side,face,hp,heroId){
-  // Personnages Damned Bastard : variantes low-poly sur les vraies cases.
-  if (window.DBCPersonnages) return window.DBCPersonnages.fig(t,side,face,hp,heroId);
+  if(H.roster[heroId])return H.token({heroId,side},hp);
+  // Generic units use chess silhouettes. Named heroes use their own assets.
   const f=face||{dr:1,dc:0};
   const v=t==="P"?"down":f.dr<0?"up":f.dr>0?"down":f.dc<0?"left":"right";
   const flip=v==="left",vv=flip?"right":v;
@@ -680,7 +682,7 @@ function popHTML(p){
   else sk=`<div class="why">${k.n} · ${k.cost} mana · recharge ${k.cd} tours</div>`;
   const det=S.info?`<div class="det"><p>${d.mv}</p>${p.t==="N"?`<p>${KNTXT[p.mode]}</p>`:""}${k.none?"":`<p><b>${k.n}.</b> ${k.d}</p><p class="meta">Mana ${k.cost} · recharge ${k.cd} tours${p.cd>0?` · reste ${p.cd}`:""}</p>`}</div>`:"";
   const pick=(p.t==="N"&&!S.started&&(p.side==="w"||S.mode==="pvp"))?`<div class="srow"><span>Rôle</span><div class="seg" role="group"><button class="btn" data-kid="${p.id}" data-m="sentinel" aria-pressed="${p.mode==="sentinel"}">Sentinelle</button><button class="btn" data-kid="${p.id}" data-m="lance" aria-pressed="${p.mode==="lance"}">Lancier</button></div></div>`:"";
-  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face)}</span><div class="pt"><b>${d.n}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/3</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
+  return`<div class="pop ${p.side}" id="pop"><div class="ph"><span class="thumb">${fig(p.t,p.side,p.face,null,p.heroId)}</span><div class="pt"><b>${displayName(p)}${p.t==="N"?" · "+(p.mode==="lance"?"Lancier":"Sentinelle"):""}</b><small>${d.role} · Niv. ${p.lvl}/3</small></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bar ${hpc(p)}"><u style="width:${Math.max(0,p.hp/p.max*100)}%"></u></div>
   <div class="ps"><span>PV <b>${p.hp}/${p.max}</b></span><span>ATK <b>${atkNow}</b></span><span>Attaques <b>${p.atks}/2</b></span>${p.t==="P"?"":`<span>Regard <b>${ARW(p.face)}</b></span>`}</div>
   ${chips?`<div class="chips">${chips}</div>`:""}
@@ -730,7 +732,7 @@ function render(){
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     const p=at(r,c),k=r+","+c,fl=S.fx.filter(f=>f.r===r&&f.c===c);
     let cls="sq"+(sel&&sel.r===r&&sel.c===c?" sel":"")+(hl[k]?" "+hl[k]:"");
-    if(fl.length)cls+=" f-"+fl[fl.length-1].type;
+    const cue=fl.filter(f=>f.txt).pop();if(cue)cls+=" f-"+cue.type;
     if(p&&S.phase==="atk"&&!S.winner&&p.side===S.turn&&canAtk(p))cls+=" rdy";
     let inner="";
     if(p){
@@ -767,10 +769,15 @@ function render(){
   const sh=$("#sheet");
   sh.hidden=!S.sheet;
   sh.innerHTML=S.sheet?sheetHTML():"";
+  H.animate(S.fx, (r,c)=>$("#board").children[r*8+c]);
   S.fx=[];
 }
 
 $("#board").addEventListener("click",e=>{
+  const cell=e.target.closest(".sq");
+  if(cell?.matches(".mv,.at,.sk,[data-hero]")){
+    onCell(+cell.dataset.r,+cell.dataset.c);return;
+  }
   const x=e.clientX,y=e.clientY;let best=null;
   document.querySelectorAll("#board .sq .fig").forEach(g=>{
     const q=g.getBoundingClientRect(),w=q.width,h=q.height;
@@ -779,7 +786,7 @@ $("#board").addEventListener("click",e=>{
       if(!best||rr>best.rr)best={rr,c};
     }
   });
-  const b=best?best.c:e.target.closest(".sq");
+  const b=best?best.c:cell;
   if(b)onCell(+b.dataset.r,+b.dataset.c);
 });
 $("#board").addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const b=e.target.closest(".sq");if(b){e.preventDefault();onCell(+b.dataset.r,+b.dataset.c)}});
@@ -814,7 +821,6 @@ init("ai");
 })();
 </script>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"}}</script>
-<script src="character3d.js"></script>
+<script>DBCHeroes.preload()</script>
 <script src="menu.js"></script>
 </body></html>

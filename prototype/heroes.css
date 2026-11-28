@@ -1,0 +1,10 @@
+.hero-token{position:relative;display:block;width:100%;height:100%;pointer-events:none}
+.hero-art{position:absolute;left:-5%;bottom:9%;width:110%;height:94%;object-fit:contain;object-position:bottom}
+.hero-shadow{position:absolute;bottom:7%;left:26%;width:48%;height:11%;border-radius:50%;background:#151913b8;border:1px solid #6bdeed}
+.hero-token.b .hero-shadow{border-color:#ff8b9c}
+.hero-health{position:absolute;z-index:1;top:3%;left:22%;width:56%;height:4px;background:#171816;border-radius:3px;overflow:hidden}
+.hero-health i{display:block;height:100%;background:#82e6ac}
+.hero-floating .hero-art{bottom:15%;animation:hero-hover 2.8s ease-in-out infinite}
+.hero-motion{position:fixed;z-index:8;pointer-events:none;object-fit:contain;object-position:bottom}
+@keyframes hero-hover{50%{translate:0 -5%;rotate:1.2deg}}
+@media(prefers-reduced-motion:reduce){.hero-floating .hero-art{animation:none}}

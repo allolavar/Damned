@@ -39,11 +39,11 @@ Pas encore dedans : classes, races, équipements, cartes, arbre complet des comp
 
 ## Version 3D low poly
 
-`prototype-3d/index.html` : même base de règles, en 3D low poly (Three.js, chargé depuis un CDN : connexion internet nécessaire). Plateau et 6 pièces modélisés en code, 6 obstacles de la forêt qui s'écroulent, décors Forêt / Volcan / Neige, caméra libre (glisser, pincer) et vue isométrique.
+`prototype-3d/index.html` : même base de règles, en 3D low poly (Three.js fourni avec le prototype). Plateau et 6 pièces modélisés en code, 6 obstacles de la forêt qui s'écroulent, décors Forêt / Volcan / Neige, caméra libre (glisser, pincer) et vue isométrique.
 
 Autour du combat : écran d'accueil, profil (niveau, XP, or, cristaux), campagne de 8 missions notées sur 3 étoiles, boutique, boosters (raretés N / R / P / U / S), 3 objets de combat et 10 quêtes. La progression est enregistrée dans le navigateur (localStorage). Les prix, récompenses et niveaux des missions sont des valeurs de départ à équilibrer.
 
-Slenth (pion e2 des Éveillés) y est affiché avec son modèle 3D `prototype/assets/slenth_rigged_v1.glb` (généré par `tools/build_slenth.py`, intégré en base64 dans la page) : animations Idle, Walk, Attack, Hit et Death, et son identité est conservée à la promotion.
+Le premier modèle procédural de Slenth, son générateur et leur workflow sont conservés comme références techniques. Les prototypes chargent les nouveaux sprites décrits ci-dessous.
 
 ## Où ranger les images
 
@@ -56,3 +56,11 @@ Slenth (pion e2 des Éveillés) y est affiché avec son modèle 3D `prototype/as
 ## Thèmes de plateau
 
 Mer, forêt, volcan, montagne, neige, désert, ruines, marais, ciel.
+
+## Slenth et Piz sur le plateau
+
+Servir la racine du dépôt, par exemple avec `python -m http.server 8000`, puis ouvrir `/prototype-3d/`. Les héros se retrouvent en e2 (Slenth) et d2 (Piz). L'écran **Personnages** affiche les quatre poses intégrées. Le prototype `/prototype/` monte le même registre de héros.
+
+Le décor et les pièces génériques gardent leur rendu 3D. Slenth et Piz utilisent une solution intermédiaire **2,5D** avec quatre images WebP transparentes par héros. La scène anime les positions, l'attaque, la réaction aux dégâts et la chute. Piz glisse au-dessus de sa case, avec une ombre ancrée au plateau. L'identité, les visuels et le niveau suivent la pièce lors de la promotion en Dame. Les autres branches et les équipements restent à définir.
+
+Si WebGL est indisponible, le jeu ouvre un plateau 2D dans la même partie, avec les mêmes règles et la même sauvegarde. Three.js r128 est fourni dans le dépôt sous licence MIT.
