@@ -43,6 +43,8 @@ Pas encore dedans : classes, races, équipements, cartes, arbre complet des comp
 
 Autour du combat : écran d'accueil, profil (niveau, XP, or, cristaux), campagne de 8 missions notées sur 3 étoiles, boutique, boosters (raretés N / R / P / U / S), 3 objets de combat et 10 quêtes. La progression est enregistrée dans le navigateur (localStorage). Les prix, récompenses et niveaux des missions sont des valeurs de départ à équilibrer.
 
+Slenth (pion e2 des Éveillés) y est affiché avec son modèle 3D `prototype/assets/slenth_rigged_v1.glb` (généré par `tools/build_slenth.py`, intégré en base64 dans la page) : animations Idle, Walk, Attack, Hit et Death, et son identité est conservée à la promotion.
+
 ## Où ranger les images
 
 | Nom du fichier | Dossier |
