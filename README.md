@@ -22,6 +22,8 @@ docs/
 prototype/
   index.html                  prototype jouable (ouvrir dans un navigateur)
   board.jpg, forest.jpg       images de fond utilisées par la page
+prototype-3d/
+  index.html                  version 3D low poly (Three.js) avec accueil, campagne, boutique, boosters, quêtes
 assets/
   plateaux/                   plateau_<theme>_iso.png (9 fichiers)
   obstacles/
@@ -34,6 +36,12 @@ assets/
 `prototype/index.html` : plateau d'échecs fantasy jouable (contre l'IA ou à deux), avec PV, ATK, mana, niveaux, orientation des pièces (+50 % de dégâts dans le dos) et une compétence par type de pièce. Ouvrir le fichier dans un navigateur, en gardant `board.jpg` et `forest.jpg` dans le même dossier.
 
 Pas encore dedans : classes, races, équipements, cartes, arbre complet des compétences.
+
+## Version 3D low poly
+
+`prototype-3d/index.html` : même base de règles, en 3D low poly (Three.js, chargé depuis un CDN : connexion internet nécessaire). Plateau et 6 pièces modélisés en code, 6 obstacles de la forêt qui s'écroulent, décors Forêt / Volcan / Neige, caméra libre (glisser, pincer) et vue isométrique.
+
+Autour du combat : écran d'accueil, profil (niveau, XP, or, cristaux), campagne de 8 missions notées sur 3 étoiles, boutique, boosters (raretés N / R / P / U / S), 3 objets de combat et 10 quêtes. La progression est enregistrée dans le navigateur (localStorage). Les prix, récompenses et niveaux des missions sont des valeurs de départ à équilibrer.
 
 ## Où ranger les images
 
