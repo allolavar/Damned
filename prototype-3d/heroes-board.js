@@ -1,6 +1,7 @@
 /* Transparent character art shares the board renderer with every other piece. */
 (() => {
   const H = window.DBCHeroes;
+  const trial = window.DBCSlenthTrial;
   const textures = new Map();
   const loader = new THREE.TextureLoader().setCrossOrigin(undefined);
 
@@ -52,7 +53,9 @@
     aura.position.y = .22;
     aura.visible = false;
     aura.raycast = () => {};
-    return {id, art, shadow, aura, height, floats:H.roster[id].floats, pose:"idle", age:0, queue:[]};
+    const state = {id, art, shadow, aura, height, floats:H.roster[id].floats, pose:"idle", age:0, queue:[]};
+    if (id === "slenth" && trial) state.mount = trial.attach(state);
+    return state;
   }
 
   function play(state, pose, duration = H.clips[pose].ms / 1000, enqueue = false) {
@@ -62,6 +65,7 @@
       return;
     }
     state.pose = pose;
+    state.poseRevision = (state.poseRevision || 0) + 1;
     state.art.material.map = texture(state.id, pose);
     state.age = 0;
     state.duration = duration;
@@ -99,9 +103,11 @@
     art.scale.set(state.height, state.height + breath, 1);
     art.position.set(motion.x, .12 + hover * (1 - fall) + motion.y + rise - fall * .15, motion.z);
     art.material.rotation = reduce ? 0 : direction * (-fall * 1.25 + impact * .12 + (state.pose === "move" ? .10 : 0) + (state.floats ? breath : 0));
+    trial?.step(state, {dt, face, motion, reduce, death});
   }
 
   function dispose(state) {
+    trial?.dispose(state);
     state.art.material.dispose();
     state.aura.material.dispose();
   }

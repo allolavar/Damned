@@ -263,7 +263,7 @@ h3.sec{font:800 14px var(--fd);letter-spacing:.08em;margin:6px 0 0}
       <div id="fallback-board" aria-label="Plateau en 2D" hidden></div>
       <div id="fxl"></div>
       <div class="ov" id="ov"></div>
-      <div class="vbtn"><button class="tb" id="vIso" aria-pressed="false">Vue iso</button><button class="tb" id="vFs" aria-label="Plein écran"></button></div>
+      <div class="vbtn"><button class="tb" id="vSlenth" type="button" aria-pressed="false" hidden>Inspecter Slenth</button><button class="tb" id="vIso" aria-pressed="false">Vue iso</button><button class="tb" id="vFs" aria-label="Plein écran"></button></div>
       <div class="camhint" id="camhint">Glisser : tourner · pincer : zoomer</div>
     </div>
   </div>
@@ -302,6 +302,9 @@ h3.sec{font:800 14px var(--fd);letter-spacing:.08em;margin:6px 0 0}
 <script>
 if (!window.THREE) location.replace("../prototype/?renderer=2d");
 </script>
+<script src="vendor/GLTFLoader.r128.js"></script>
+<script src="vendor/SkeletonUtils.r128.js"></script>
+<script src="slenth-trial.js"></script>
 <script src="heroes-board.js"></script>
 <script>
 (function(){
@@ -792,7 +795,7 @@ try{
 }catch(e){renderer=null;useFallback()}
 function useFallback(){
   stageEl.classList.add("no-webgl");
-  $("#fallback-board").hidden=false;
+  $("#fallback-board").hidden=false;$("#vSlenth").hidden=true;
 }
 cv.addEventListener("webglcontextlost",e=>{
   e.preventDefault();
@@ -937,7 +940,7 @@ function drawBadge(spr,p){
 function makePiece(p){
   const root=new THREE.Group(),hero=H.get(p)?HB.create(p):null;
   const body=hero?new THREE.Group():buildPiece(p.t,p.side);
-  if(hero){base(body,p.t,TC[p.side]);noRay(hero.shadow);root.add(hero.art,hero.shadow,hero.aura)}
+  if(hero){base(body,p.t,TC[p.side]);noRay(hero.shadow);root.add(hero.art,hero.shadow,hero.aura);if(hero.mount)root.add(hero.mount)}
   root.add(body);
   const spr=makeBadge();spr.position.y=H.get(p)?.floats?2:HT[p.t]+.32;root.add(spr);
   const rd=new THREE.Mesh(READY_G,OM.rd);rd.position.y=.25;rd.visible=false;noRay(rd);root.add(rd);
@@ -1089,23 +1092,54 @@ function stepAll(dt,t){
 }
 
 /* ---------- Caméra et pointeur ---------- */
-const cam={az:0,el:.9,zoom:1,tx:0,ty:.4,tz:0,iso:false};
+const cam={az:0,el:.9,zoom:1,tx:0,ty:.4,tz:0,iso:false,inspectId:null};
+const inspectButton=$("#vSlenth");
+function inspectSlenth(){
+  if(cam.inspectId!==null){camReset();return}
+  const actor=[...pm.values()].find(o=>o.hero?.id==="slenth"&&o.hero.model);
+  if(!actor)return;
+  cam.inspectId=actor.id;
+  cam.az=actor.hero.model.yaw+.48;cam.el=.32;cam.zoom=1;
+  inspectButton.setAttribute("aria-pressed","true");
+  inspectButton.textContent="Échiquier";
+  setCam();
+  applyInspectionVisibility();
+}
+inspectButton.addEventListener("click",inspectSlenth);
 function fitDist(){
   const w=stageEl.clientWidth||400,h=stageEl.clientHeight||500,asp=w/h,tv=Math.tan(20*Math.PI/180),th=tv*asp;
   return Math.max(5.2/th,4.5/tv,9);
 }
 function setCam(){
   if(!camP)return;
-  camera=cam.iso?camO:camP;
-  const d=cam.iso?18:fitDist()*cam.zoom;
+  const actor=cam.inspectId===null?null:pm.get(cam.inspectId);
+  if(actor){
+    cam.tx=actor.root.position.x;cam.ty=1.02;cam.tz=actor.root.position.z;
+  }
+  const ortho=cam.iso||actor;
+  camera=ortho?camO:camP;
+  const d=ortho?18:fitDist()*cam.zoom;
   camera.position.set(cam.tx+d*Math.sin(cam.az)*Math.cos(cam.el),cam.ty+d*Math.sin(cam.el),cam.tz+d*Math.cos(cam.az)*Math.cos(cam.el));
   camera.lookAt(cam.tx,cam.ty,cam.tz);
-  if(cam.iso){
-    const asp=(stageEl.clientWidth||400)/(stageEl.clientHeight||500),hh=Math.max(6.9/asp,4.9)*cam.zoom;
+  if(ortho){
+    const asp=(stageEl.clientWidth||400)/(stageEl.clientHeight||500);
+    const hh=(actor?Math.max(1.15, .64/asp):Math.max(6.9/asp,4.9))*cam.zoom;
     camO.left=-hh*asp;camO.right=hh*asp;camO.top=hh;camO.bottom=-hh;camO.updateProjectionMatrix();
   }
 }
-function camReset(){if(cam.iso){cam.az=Math.PI/4;cam.el=.62}else{cam.az=0;cam.el=.9}cam.zoom=1;setCam()}
+function applyInspectionVisibility(){
+  const target=cam.inspectId===null?null:pm.get(cam.inspectId);
+  const nearby=o=>Math.hypot(o.root.position.x-target.root.position.x,o.root.position.z-target.root.position.z)<2.65;
+  for(const o of pm.values())o.root.visible=!target||o===target||!nearby(o);
+  for(const o of om.values())o.root.visible=!target||!nearby(o);
+}
+function camReset(){
+  const wasInspecting=cam.inspectId!==null;
+  cam.inspectId=null;cam.tx=0;cam.ty=.4;cam.tz=0;
+  if(wasInspecting)applyInspectionVisibility();
+  inspectButton.setAttribute("aria-pressed","false");inspectButton.textContent="Inspecter Slenth";
+  if(cam.iso){cam.az=Math.PI/4;cam.el=.62}else{cam.az=0;cam.el=.9}cam.zoom=1;setCam()
+}
 function resize(){
   if(!renderer)return;const w=stageEl.clientWidth,h=stageEl.clientHeight;if(!w||!h)return;
   renderer.setSize(w,h,false);camP.aspect=w/h;camP.updateProjectionMatrix();setCam();
@@ -1130,6 +1164,7 @@ if(renderer){
 }
 const ray=new THREE.Raycaster();
 function pick(cx,cy){
+  if(cam.inspectId!==null)return;
   const r=cv.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1),camera);
   const sel=S.sel?byId(S.sel):null;
@@ -1156,6 +1191,12 @@ function frame(ms){
   if(HOMEON){lastT=ms/1000;return}
   const t=ms/1000,dt=Math.min(.05,t-lastT||.016);lastT=t;
   stepAll(dt,t);
+  const slenth=S.pieces.find(p=>p.heroId==="slenth");
+  inspectButton.hidden=!pm.get(slenth?.id)?.hero.model;
+  if(cam.inspectId!==null){
+    if(pm.has(cam.inspectId)){setCam();applyInspectionVisibility()}
+    else camReset();
+  }
   renderer.render(scene,camera);
 }
 

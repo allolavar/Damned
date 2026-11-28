@@ -72,3 +72,18 @@ En partie, une élimination créditée donne 1 XP à un héros jusqu’au niveau
 Les deux moteurs utilisent le registre et les règles de `prototype/heroes.js`. Chaque héros jouable a huit sprites WebP en 448 × 448 dans `prototype/assets/heroes/` avec la convention `<heroId>-<idle|move|attack|hit|death|skill|promotion|victory>.webp`. Le menu **Personnages** permet de regarder les poses. En jeu, elles sont déclenchées par les actions correspondantes. Les compétences de classe existantes restent la source des effets tactiques.
 
 Vérifier le registre, les bonus, la promotion et la présence des assets avec `node --test tests/heroes.test.cjs`.
+
+### Essai de Slenth en 3D articulée
+
+Dans `/prototype-3d/`, Slenth charge un modèle GLB de 159 Kio depuis le dépôt. Pendant une partie, **Inspecter Slenth** rapproche la caméra. Faites glisser le plateau pour tourner autour de lui et utilisez **Échiquier** pour reprendre les commandes normales. L’inspection masque temporairement les figurines voisines qui pourraient obstruer le personnage.
+
+Le modèle est un essai visuel avec un squelette de 20 articulations et huit animations. Le moteur monte le sprite existant si le GLB ne se charge pas. L’URL `/prototype-3d/?slenth=sprite` permet de comparer les deux rendus à règles égales.
+
+Reconstruction avec Blender 4.3 et gltfpack 1.3 depuis la racine du dépôt.
+
+```sh
+blender -b --python tools/model_slenth_trial.py
+mv prototype-3d/assets/slenth-trial.glb /tmp/slenth-uncompressed.glb
+npm exec --yes --package gltfpack@1.3.0 -- gltfpack -i /tmp/slenth-uncompressed.glb -o prototype-3d/assets/slenth-trial.glb -si 0.24 -cc
+node --test tests/*.test.cjs
+```
